@@ -1,11 +1,24 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Copy, DotsThreeOutline, WhatsappLogo, X } from "@phosphor-icons/react";
+import { Check, Copy, DotsThreeOutline, ImageSquare, WhatsappLogo, X } from "@phosphor-icons/react";
+import { makeShareImage } from "@/lib/shareImage";
+import type { Ornament } from "@/lib/tree";
 
 /** Share sheet: shows the tree's link with one main action, "Copy link". */
-export default function InviteSheet({ link, onClose }: { link: string; onClose: () => void }) {
+export default function InviteSheet({
+  link,
+  ownerName,
+  ornaments,
+  onClose,
+}: {
+  link: string;
+  ownerName: string;
+  ornaments: Ornament[];
+  onClose: () => void;
+}) {
   const [copied, setCopied] = useState(false);
+  const [imageState, setImageState] = useState<"idle" | "making" | "error">("idle");
   const [canShare, setCanShare] = useState(false);
   const fieldRef = useRef<HTMLInputElement>(null);
   const message = `Come hang on my tree 🎄 ${link}`;
@@ -37,6 +50,32 @@ export default function InviteSheet({ link, onClose }: { link: string; onClose: 
       await navigator.share({ text: message });
     } catch {
       // cancelled
+    }
+  }
+
+  /** 1080×1920 picture of the tree with its link: share it, or save it where sharing files isn't possible. */
+  async function shareImage() {
+    setImageState("making");
+    try {
+      const blob = await makeShareImage({ ownerName, ornaments, link });
+      const file = new File([blob], "treeding.png", { type: "image/png" });
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], text: message });
+        } catch {
+          // cancelled
+        }
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "treeding.png";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      }
+      setImageState("idle");
+    } catch {
+      setImageState("error");
     }
   }
 
@@ -101,6 +140,21 @@ export default function InviteSheet({ link, onClose }: { link: string; onClose: 
           </button>
         )}
       </div>
+
+      <button
+        type="button"
+        onClick={shareImage}
+        disabled={imageState === "making"}
+        className="mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl border border-line bg-surface text-[15px] font-semibold text-link disabled:opacity-50"
+      >
+        <ImageSquare size={20} />
+        {imageState === "making" ? "Making your image…" : "Share as an image"}
+      </button>
+      {imageState === "error" && (
+        <p role="alert" className="mt-2 text-[15px] text-danger">
+          The image didn&apos;t work. Please try again.
+        </p>
+      )}
     </div>
   );
 }

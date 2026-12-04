@@ -19,6 +19,7 @@ export async function generateMetadata({ params }: PageProps<"/t/[code]">): Prom
   const tree = await loadTree(code);
   return {
     title: tree ? `${possessive(tree.owner_first_name)} tree · TreeDing` : "TreeDing",
+    description: tree ? `Come hang. Add a wish to ${possessive(tree.owner_first_name)} tree. It opens on Christmas.` : "Come hang.",
     robots: { index: false, follow: false },
   };
 }

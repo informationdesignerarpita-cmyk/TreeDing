@@ -20,8 +20,9 @@ const caveat = Caveat({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://tree-ding.vercel.app"),
   title: "TreeDing",
-  description: "Come hang.",
+  description: "Come hang. A Christmas tree your people decorate with wishes.",
 };
 
 export const viewport: Viewport = {

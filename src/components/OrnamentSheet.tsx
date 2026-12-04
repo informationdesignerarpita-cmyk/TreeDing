@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChatText, EyeSlash, Image as ImageIcon, Microphone, MusicNotes, X } from "@phosphor-icons/react";
+import { createClient } from "@/lib/supabase/client";
 import { parseSong } from "@/lib/song";
 import { BELL_SRC, ornamentSrc, type ContentType, type Ornament } from "@/lib/tree";
 
@@ -12,25 +13,63 @@ const CONTENT: Record<ContentType, { label: string; icon: React.ReactNode }> = {
   song: { label: "Song", icon: <MusicNotes size={20} /> },
 };
 
-/** Tapped ornament: locked until Christmas. Tapped bell: plays anytime. */
+type Opened = { sender_name: string; message: string | null; mediaUrl: string | null };
+type Load = { state: "loading" } | { state: "open"; data: Opened } | { state: "error" };
+
+/**
+ * Tapped ornament or bell.
+ *  locked  — before Christmas: who it's for (or from, for the owner) and the content type
+ *  waiting — Christmas, but the owner hasn't unwrapped yet (visitors)
+ *  open    — the opened card
+ * Bells play anytime.
+ */
 export default function OrnamentSheet({
   ornament,
   ownerName,
   owner,
+  mode,
   onHide,
   onClose,
 }: {
   ornament: Ornament;
   ownerName: string;
   owner: boolean;
+  mode: "locked" | "waiting" | "open";
   onHide: (o: Ornament) => Promise<void>;
   onClose: () => void;
 }) {
   const [hiding, setHiding] = useState(false);
   const isBell = ornament.kind === "bell";
+  const opening = !isBell && mode === "open";
+  const [load, setLoad] = useState<Load>({ state: "loading" });
   const song = isBell && ornament.song_url ? parseSong(ornament.song_url) : null;
   const art = isBell ? BELL_SRC : ornamentSrc(ornament.shape ?? "bauble", ornament.colour ?? "red");
   const content = CONTENT[ornament.content_type];
+
+  useEffect(() => {
+    if (!opening) return;
+    let alive = true;
+    (async () => {
+      const supabase = createClient();
+      const { data, error } = await supabase.rpc("open_ornament", { p_id: ornament.id });
+      if (!alive) return;
+      if (error || !data) return setLoad({ state: "error" });
+      const d = data as { sender_name: string; message: string | null; media_path: string | null };
+      let mediaUrl: string | null = null;
+      if (d.media_path) {
+        const signed = await supabase.storage.from("ornament-media").createSignedUrl(d.media_path, 60 * 60);
+        if (!alive) return;
+        if (signed.error) return setLoad({ state: "error" });
+        mediaUrl = signed.data.signedUrl;
+      }
+      setLoad({ state: "open", data: { sender_name: d.sender_name, message: d.message, mediaUrl } });
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [opening, ornament.id]);
+
+  const sender = (opening && load.state === "open" ? load.data.sender_name : null) ?? ornament.sender_name;
 
   return (
     <div className="flex h-full flex-col">
@@ -50,10 +89,10 @@ export default function OrnamentSheet({
         <img src={art} alt="" className="size-16 shrink-0 object-contain" />
         <div className="min-w-0">
           <h2 className="font-serif text-[24px] leading-tight text-ink">
-            {ornament.sender_name ? (
+            {sender ? (
               <>
-                {isBell ? "A song from " : "A little something from "}
-                <span className="font-hand text-[30px] leading-none">{ornament.sender_name}</span>
+                {opening ? "From " : isBell ? "A song from " : "A little something from "}
+                <span className="font-hand text-[30px] leading-none">{sender}</span>
               </>
             ) : (
               // Before Christmas, visitors don't see who hung what.
@@ -70,7 +109,7 @@ export default function OrnamentSheet({
       {isBell ? (
         song ? (
           <iframe
-            title={ornament.sender_name ? `Song from ${ornament.sender_name}` : "Song"}
+            title={sender ? `Song from ${sender}` : "Song"}
             src={song.embedUrl}
             className="mt-4 w-full rounded-2xl border-0"
             style={{ height: song.platform === "spotify" ? 152 : undefined, aspectRatio: song.platform === "youtube" ? "16 / 9" : undefined }}
@@ -80,10 +119,22 @@ export default function OrnamentSheet({
         ) : (
           <p className="mt-4 text-[16px] text-ink-2">This song can&apos;t play right now.</p>
         )
-      ) : (
+      ) : mode === "locked" ? (
         <p className="mt-4 text-[16px] text-ink-2">
           {ornament.sender_name ? "Hang tight. It opens on Christmas." : "Who it's from, and what's inside, opens on Christmas."}
         </p>
+      ) : mode === "waiting" ? (
+        <p className="mt-4 text-[16px] text-ink-2">Opens once {ownerName} unwraps the tree.</p>
+      ) : load.state === "loading" ? (
+        <p className="mt-4 text-[16px] text-ink-2" aria-live="polite">
+          Opening…
+        </p>
+      ) : load.state === "error" ? (
+        <p role="alert" className="mt-4 text-[16px] text-danger">
+          This ornament didn&apos;t open. Please try again.
+        </p>
+      ) : (
+        <OpenedContent type={ornament.content_type} data={load.data} />
       )}
 
       {owner && (
@@ -103,4 +154,32 @@ export default function OrnamentSheet({
       )}
     </div>
   );
+}
+
+function OpenedContent({ type, data }: { type: ContentType; data: Opened }) {
+  if (type === "message") {
+    return (
+      <p className="mt-4 rounded-2xl border border-line bg-bg px-4 py-4 text-[17px] leading-[1.5] break-words whitespace-pre-wrap text-ink">
+        {data.message}
+      </p>
+    );
+  }
+  if (type === "photo" && data.mediaUrl) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={data.mediaUrl}
+        alt={`Photo from ${data.sender_name}`}
+        className="mt-4 max-h-[42dvh] w-full rounded-2xl border border-line bg-bg object-contain"
+      />
+    );
+  }
+  if (type === "voice" && data.mediaUrl) {
+    return (
+      <audio controls src={data.mediaUrl} className="mt-4 w-full">
+        Voice note from {data.sender_name}
+      </audio>
+    );
+  }
+  return <p className="mt-4 text-[16px] text-ink-2">This ornament is empty.</p>;
 }

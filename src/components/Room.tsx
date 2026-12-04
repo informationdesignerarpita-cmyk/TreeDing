@@ -9,15 +9,22 @@ import {
   HandTap,
   Heart,
   Info,
-  Lightbulb,
-  LightbulbFilament,
   List,
   ShareNetwork,
   UsersThree,
+  X,
 } from "@phosphor-icons/react";
 import { createClient } from "@/lib/supabase/client";
-import { useLights, useReducedMotion } from "@/lib/lights";
-import { freeSpot, possessive, resolveSpot, ROOM_SRC, type Draft, type Ornament, type TreeData } from "@/lib/tree";
+import { useReducedMotion } from "@/lib/lights";
+import {
+  freeSpot,
+  possessive,
+  resolveSpot,
+  ROOM_SRC,
+  type Draft,
+  type Ornament,
+  type TreeData,
+} from "@/lib/tree";
 import AddOrnamentFlow, { type Step } from "./AddOrnamentFlow";
 import HiddenSheet from "./HiddenSheet";
 import InviteSheet from "./InviteSheet";
@@ -27,7 +34,15 @@ import OrnamentSheet from "./OrnamentSheet";
 // Konva needs the browser, so the tree renders on the client only.
 const TreeStage = dynamic(() => import("./TreeStage"), { ssr: false });
 
-type Panel = null | "add" | "invite" | "hidden" | "name" | { ornament: Ornament };
+type Panel =
+  | null
+  | "add"
+  | "invite"
+  | "hidden"
+  | "name"
+  | "reveal"
+  | "delete"
+  | { ornament: Ornament };
 
 function useSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -45,20 +60,30 @@ function useSize<T extends HTMLElement>() {
   return [ref, size] as const;
 }
 
-const wishesCopy = (n: number) => `${n} ${n === 1 ? "wish" : "wishes"} hung so far`;
+const wishesCopy = (n: number) =>
+  `${n} ${n === 1 ? "wish" : "wishes"} hung so far`;
 const daysCopy = (n: number) => `${n} ${n === 1 ? "day" : "days"} to Christmas`;
 
 export default function Room({ initialTree }: { initialTree: TreeData }) {
   const [tree, setTree] = useState(initialTree);
   // A new owner first picks the name their tree goes by.
-  const [panel, setPanel] = useState<Panel>(initialTree.is_owner && !initialTree.name_set ? "name" : null);
+  const [panel, setPanel] = useState<Panel>(
+    initialTree.is_owner && !initialTree.name_set ? "name" : null,
+  );
   const [step, setStep] = useState<Step>("kind");
-  const [draft, setDraft] = useState<Draft>({ kind: "ornament", shape: "bauble", colour: "red", x: 0.5, y: 0.5, scale: 1, rotation: 0 });
+  const [draft, setDraft] = useState<Draft>({
+    kind: "ornament",
+    shape: "bauble",
+    colour: "red",
+    x: 0.5,
+    y: 0.5,
+    scale: 1,
+    rotation: 0,
+  });
   const [toast, setToast] = useState<string | null>(null);
   const [origin, setOrigin] = useState("");
   const [stageRef, stageSize] = useSize<HTMLDivElement>();
   const router = useRouter();
-  const lights = useLights();
   const reducedMotion = useReducedMotion();
 
   const owner = tree.is_owner;
@@ -66,6 +91,11 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
   const count = tree.ornaments.length;
   const isEmpty = count === 0;
   const adding = panel === "add";
+  const christmas = tree.is_unlocked;
+  const revealed = tree.revealed;
+  // On Christmas the owner unwraps first; an empty tree has nothing to unwrap.
+  const needsUnwrap = owner && christmas && !revealed && !isEmpty;
+  const openMode = !christmas ? "locked" : owner || revealed ? "open" : "waiting";
 
   // The link needs the site address, which is only known in the browser.
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -77,10 +107,47 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
     return () => clearTimeout(t);
   }, [toast]);
 
+  // Christmas with an empty tree: no unwrapping moment, so anything hung from now on opens right away.
+  useEffect(() => {
+    if (!(owner && christmas && !revealed && isEmpty)) return;
+    createClient()
+      .rpc("reveal_my_tree")
+      .then(({ error }) => {
+        if (!error) setTree((t) => ({ ...t, revealed: true }));
+      });
+  }, [owner, christmas, revealed, isEmpty]);
+
+  async function unwrap() {
+    const { error } = await createClient().rpc("reveal_my_tree");
+    if (error) {
+      setToast("That didn't work. Please try again.");
+      return;
+    }
+    setTree((t) => ({ ...t, revealed: true }));
+    setPanel(null);
+    setToast("Merry Christmas! Tap any ornament to open it.");
+  }
+
+  function tapOrnament(o: Ornament) {
+    // The owner's first tap on Christmas is the unwrap moment.
+    setPanel(needsUnwrap && o.kind === "ornament" ? "reveal" : { ornament: o });
+  }
+
   function startAdding() {
     // Start somewhere free on the tree; the visitor can tap or drag it anywhere.
-    const spot = resolveSpot({ kind: "ornament", scale: 1, ...freeSpot(tree.ornaments) }, tree.ornaments);
-    setDraft({ kind: "ornament", shape: "bauble", colour: "red", x: spot.x, y: spot.y, scale: 1, rotation: 0 });
+    const spot = resolveSpot(
+      { kind: "ornament", scale: 1, ...freeSpot(tree.ornaments) },
+      tree.ornaments,
+    );
+    setDraft({
+      kind: "ornament",
+      shape: "bauble",
+      colour: "red",
+      x: spot.x,
+      y: spot.y,
+      scale: 1,
+      rotation: 0,
+    });
     setStep("kind");
     setPanel("add");
   }
@@ -99,12 +166,18 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
   }
 
   async function hide(o: Ornament) {
-    const { error } = await createClient().rpc("set_ornament_hidden", { p_id: o.id, p_hidden: true });
+    const { error } = await createClient().rpc("set_ornament_hidden", {
+      p_id: o.id,
+      p_hidden: true,
+    });
     if (error) {
       setToast("That didn't work. Please try again.");
       return;
     }
-    setTree((t) => ({ ...t, ornaments: t.ornaments.filter((i) => i.id !== o.id) }));
+    setTree((t) => ({
+      ...t,
+      ornaments: t.ornaments.filter((i) => i.id !== o.id),
+    }));
     setPanel(null);
     setToast("Hidden. Restore it from Hidden ornaments in the menu.");
   }
@@ -112,28 +185,21 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
   function restore(o: Ornament) {
     setTree((t) => ({
       ...t,
-      ornaments: [...t.ornaments, o].sort((a, b) => a.created_at.localeCompare(b.created_at)),
+      ornaments: [...t.ornaments, o].sort((a, b) =>
+        a.created_at.localeCompare(b.created_at),
+      ),
     }));
   }
 
   const showDraft = adding && step !== "done" && step !== "kind";
   const placing = adding && step === "place";
-  const night = !lights.on;
+  const night = false; // Night mode is off for now.
 
   return (
     <main
-      data-lights={lights.on ? "on" : "off"}
       className="relative flex h-dvh flex-col overflow-hidden bg-bg bg-cover bg-bottom text-ink lg:flex-row"
       style={{ backgroundImage: `url(${ROOM_SRC})` }}
     >
-      {/* Room lights off: warm dark overlay over the room */}
-      <div
-        aria-hidden
-        className={`pointer-events-none absolute inset-0 bg-[#0F1A14] motion-safe:transition-opacity motion-safe:duration-[600ms] ${
-          night ? "opacity-75" : "opacity-0"
-        }`}
-      />
-
       {/* Room column */}
       <div className="relative mx-auto flex min-h-0 w-full max-w-[520px] flex-1 flex-col px-4 pt-[max(12px,env(safe-area-inset-top))]">
         {/* Top bar */}
@@ -142,14 +208,6 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
             TreeDing
           </Link>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={lights.toggle}
-              aria-label={lights.on ? "Turn off the room lights" : "Turn on the room lights"}
-              className="flex size-11 items-center justify-center rounded-full border border-line bg-surface/90 text-link"
-            >
-              {lights.on ? <Lightbulb size={22} /> : <LightbulbFilament size={22} />}
-            </button>
             <Link
               href="/about"
               aria-label="About TreeDing"
@@ -158,9 +216,16 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
               <Info size={22} />
             </Link>
             {owner ? (
-              <OwnerMenu onHidden={() => setPanel("hidden")} onName={() => setPanel("name")} />
+              <OwnerMenu
+                onHidden={() => setPanel("hidden")}
+                onName={() => setPanel("name")}
+                onDelete={() => setPanel("delete")}
+              />
             ) : (
-              <Link href="/" className="flex h-11 items-center px-1 text-[15px] font-semibold text-link">
+              <Link
+                href="/"
+                className="flex h-11 items-center px-1 text-[15px] font-semibold text-link"
+              >
                 Get your own tree
               </Link>
             )}
@@ -168,12 +233,28 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
         </header>
 
         {/* Title (hidden while adding on mobile to give the tree room) */}
-        <div className={`shrink-0 px-1 pt-[10px] ${adding ? "hidden lg:block" : ""}`}>
-          <h1 className="font-serif text-[34px] leading-tight text-ink">{possessive(name)} tree</h1>
+        <div
+          className={`shrink-0 px-1 pt-[10px] ${adding ? "hidden lg:block" : ""}`}
+        >
+          <h1 className="font-serif text-[34px] leading-tight text-ink">
+            {possessive(name)} tree
+          </h1>
           <p className="mt-[6px] text-[16px] text-ink-2">
-            {owner && isEmpty ? "No wishes yet. Your people will hang them here." : wishesCopy(count)}
+            {owner && isEmpty
+              ? christmas
+                ? "No wishes yet. Share your link, they open right away."
+                : "No wishes yet. Your people will hang them here."
+              : wishesCopy(count)}
           </p>
-          {tree.days_to_christmas > 0 && (
+          {christmas && (
+            <div className="pt-3">
+              <span className="inline-flex items-center gap-[6px] rounded-full border border-line bg-surface/90 py-[7px] pr-[14px] pl-[12px] text-[15px] font-medium text-ink">
+                <Gift size={20} className="text-link" />
+                Merry Christmas
+              </span>
+            </div>
+          )}
+          {!christmas && tree.days_to_christmas > 0 && (
             <div className="pt-3">
               <span className="inline-flex items-center gap-[6px] rounded-full border border-line bg-surface/90 py-[7px] pr-[14px] pl-[12px] text-[15px] font-medium text-ink">
                 <Gift size={20} className="text-link" />
@@ -199,7 +280,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
             night={night}
             reducedMotion={reducedMotion}
             onDraftMove={(x, y) => setDraft((d) => ({ ...d, x, y }))}
-            onOrnamentTap={adding ? undefined : (o) => setPanel({ ornament: o })}
+            onOrnamentTap={adding ? undefined : tapOrnament}
           />
         </div>
 
@@ -208,21 +289,54 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
           <div className="shrink-0 pb-[max(16px,env(safe-area-inset-bottom))]">
             <div className="flex h-12 items-start justify-center">
               {owner && isEmpty ? (
-                <Hint icon={<UsersThree size={20} className="text-link" />}>Friends don&apos;t need an account</Hint>
-              ) : !isEmpty && (owner || tree.is_unlocked) ? (
-                <Hint icon={<HandTap size={20} className="text-link" />}>Tap an ornament to see who it&apos;s from</Hint>
-              ) : !isEmpty ? (
-                <Hint icon={<HandTap size={20} className="text-link" />}>Names show up on Christmas</Hint>
-              ) : null}
+                <Hint icon={<UsersThree size={20} className="text-link" />}>
+                  Friends don&apos;t need an account
+                </Hint>
+              ) : isEmpty ? null : needsUnwrap ? (
+                <Hint icon={<Gift size={20} className="text-link" />}>
+                  It&apos;s Christmas. You open first.
+                </Hint>
+              ) : christmas && !owner && !revealed ? (
+                <Hint icon={<Gift size={20} className="text-link" />}>
+                  Opens once {name} unwraps the tree
+                </Hint>
+              ) : christmas ? (
+                <Hint icon={<HandTap size={20} className="text-link" />}>
+                  Tap an ornament to open it
+                </Hint>
+              ) : owner ? (
+                <Hint icon={<HandTap size={20} className="text-link" />}>
+                  Tap an ornament to see who it&apos;s from
+                </Hint>
+              ) : (
+                <Hint icon={<HandTap size={20} className="text-link" />}>
+                  Names show up on Christmas
+                </Hint>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={owner ? () => setPanel("invite") : startAdding}
-              className="flex h-[58px] w-full items-center justify-center gap-[10px] rounded-2xl bg-primary text-[17px] font-semibold text-white shadow-[0_4px_14px_rgba(51,36,20,0.18)]"
-            >
-              {owner ? <ShareNetwork size={20} /> : <Heart size={20} />}
-              {owner ? (isEmpty ? "Invite your people" : "Invite more people") : `Hang a wish for ${name}`}
-            </button>
+            {needsUnwrap ? (
+              <button
+                type="button"
+                onClick={() => setPanel("reveal")}
+                className="flex h-[58px] w-full items-center justify-center gap-[10px] rounded-2xl bg-primary text-[17px] font-semibold text-white shadow-[0_4px_14px_rgba(51,36,20,0.18)]"
+              >
+                <Gift size={20} />
+                Unwrap your tree
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={owner ? () => setPanel("invite") : startAdding}
+                className="flex h-[58px] w-full items-center justify-center gap-[10px] rounded-2xl bg-primary text-[17px] font-semibold text-white shadow-[0_4px_14px_rgba(51,36,20,0.18)]"
+              >
+                {owner ? <ShareNetwork size={20} /> : <Heart size={20} />}
+                {owner
+                  ? isEmpty
+                    ? "Invite your people"
+                    : "Invite more people"
+                  : `Hang a wish for ${name}`}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -243,9 +357,28 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
               setStep={setStep}
               onClose={() => setPanel(null)}
               onHung={onHung}
+              opensNow={revealed}
             />
           )}
-          {panel === "invite" && owner && <InviteSheet link={`${origin}/t/${tree.code}`} onClose={() => setPanel(null)} />}
+          {panel === "invite" && owner && (
+            <InviteSheet
+              link={`${origin}/t/${tree.code}`}
+              ownerName={name}
+              ornaments={tree.ornaments}
+              onClose={() => setPanel(null)}
+            />
+          )}
+          {panel === "reveal" && owner && (
+            <RevealSheet
+              name={name}
+              count={count}
+              onUnwrap={unwrap}
+              onClose={() => setPanel(null)}
+            />
+          )}
+          {panel === "delete" && owner && (
+            <DeleteSheet onClose={() => setPanel(null)} />
+          )}
           {panel === "name" && owner && (
             <NameSheet
               initial={name}
@@ -258,21 +391,48 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
               }}
             />
           )}
-          {panel === "hidden" && owner && <HiddenSheet code={tree.code} onRestore={restore} onClose={() => setPanel(null)} />}
+          {panel === "hidden" && owner && (
+            <HiddenSheet
+              code={tree.code}
+              onRestore={restore}
+              onClose={() => setPanel(null)}
+            />
+          )}
           {typeof panel === "object" && panel !== null && (
-            <OrnamentSheet ornament={panel.ornament} ownerName={name} owner={owner} onHide={hide} onClose={() => setPanel(null)} />
+            <OrnamentSheet
+              key={panel.ornament.id}
+              ornament={panel.ornament}
+              ownerName={name}
+              owner={owner}
+              mode={openMode}
+              onHide={hide}
+              onClose={() => setPanel(null)}
+            />
           )}
         </aside>
       )}
 
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-28 z-20 flex justify-center px-4">
-        {toast && <span className="max-w-full rounded-2xl bg-[#24352B] px-4 py-2 text-center text-[15px] text-white">{toast}</span>}
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-0 top-[max(64px,calc(env(safe-area-inset-top)+56px))] z-20 flex justify-center px-4"
+      >
+        {toast && (
+          <span className="max-w-full rounded-2xl bg-[#24352B] px-4 py-2 text-center text-[15px] text-white">
+            {toast}
+          </span>
+        )}
       </div>
     </main>
   );
 }
 
-function Hint({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
+function Hint({
+  icon,
+  children,
+}: {
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <span className="inline-flex items-center gap-[6px] rounded-full border border-line bg-surface/90 py-[7px] pr-[14px] pl-[12px] text-[15px] font-medium text-ink">
       {icon}
@@ -281,7 +441,15 @@ function Hint({ icon, children }: { icon: React.ReactNode; children: React.React
   );
 }
 
-function OwnerMenu({ onHidden, onName }: { onHidden: () => void; onName: () => void }) {
+function OwnerMenu({
+  onHidden,
+  onName,
+  onDelete,
+}: {
+  onHidden: () => void;
+  onName: () => void;
+  onDelete: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
 
@@ -324,11 +492,139 @@ function OwnerMenu({ onHidden, onName }: { onHidden: () => void; onName: () => v
           >
             Change your name
           </button>
-          <button type="button" onClick={signOut} className="flex h-12 w-full items-center px-4 text-left text-[15px] text-ink">
+          <button
+            type="button"
+            onClick={signOut}
+            className="flex h-12 w-full items-center px-4 text-left text-[15px] text-ink"
+          >
             Sign out
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onDelete();
+            }}
+            className="flex h-12 w-full items-center px-4 text-left text-[15px] text-danger"
+          >
+            Delete my tree
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+function RevealSheet({
+  name,
+  count,
+  onUnwrap,
+  onClose,
+}: {
+  name: string;
+  count: number;
+  onUnwrap: () => Promise<void>;
+  onClose: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex h-11 items-center justify-end">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="-mr-2 flex size-11 items-center justify-center rounded-full text-ink-2"
+        >
+          <X size={22} />
+        </button>
+      </div>
+      <h2 className="font-serif text-[30px] leading-tight text-ink">
+        Merry Christmas, {name}
+      </h2>
+      <p className="mt-2 text-[16px] text-ink-2">
+        {count} {count === 1 ? "wish is" : "wishes are"} waiting for you. You
+        open first, then your people can too.
+      </p>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          await onUnwrap();
+          setBusy(false);
+        }}
+        className="mt-5 flex h-[58px] w-full items-center justify-center gap-[10px] rounded-2xl bg-primary text-[17px] font-semibold text-white shadow-[0_4px_14px_rgba(51,36,20,0.18)] disabled:opacity-50"
+      >
+        <Gift size={20} />
+        {busy ? "Unwrapping…" : "Unwrap your tree"}
+      </button>
+    </div>
+  );
+}
+
+function DeleteSheet({ onClose }: { onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const router = useRouter();
+
+  async function remove() {
+    setBusy(true);
+    setError(false);
+    const supabase = createClient();
+    const { data, error } = await supabase.rpc("delete_my_tree");
+    if (error) {
+      setBusy(false);
+      setError(true);
+      return;
+    }
+    const paths = (data as { media_paths: string[] }).media_paths;
+    if (paths.length)
+      await supabase.storage.from("ornament-media").remove(paths);
+    await supabase.auth.signOut();
+    router.push("/");
+    router.refresh();
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex h-11 items-center justify-end">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close"
+          className="-mr-2 flex size-11 items-center justify-center rounded-full text-ink-2"
+        >
+          <X size={22} />
+        </button>
+      </div>
+      <h2 className="font-serif text-[26px] leading-tight text-ink">
+        Delete your tree?
+      </h2>
+      <p className="mt-2 text-[16px] text-ink-2">
+        This deletes the tree and every ornament on it, for good. Your link
+        stops working.
+      </p>
+      {error && (
+        <p role="alert" className="mt-3 text-[15px] text-danger">
+          That didn&apos;t work. Please try again.
+        </p>
+      )}
+      <button
+        type="button"
+        disabled={busy}
+        onClick={remove}
+        className="mt-5 flex h-[58px] w-full items-center justify-center rounded-2xl bg-danger text-[17px] font-semibold text-white disabled:opacity-50"
+      >
+        {busy ? "Deleting…" : "Delete my tree"}
+      </button>
+      <button
+        type="button"
+        onClick={onClose}
+        className="mt-2 flex h-12 w-full items-center justify-center text-[15px] font-semibold text-link"
+      >
+        Keep my tree
+      </button>
     </div>
   );
 }

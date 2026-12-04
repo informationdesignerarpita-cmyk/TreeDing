@@ -53,6 +53,7 @@ export default function AddOrnamentFlow({
   setStep,
   onClose,
   onHung,
+  opensNow = false,
 }: {
   code: string;
   ownerName: string;
@@ -62,6 +63,8 @@ export default function AddOrnamentFlow({
   setStep: (s: Step) => void;
   onClose: () => void;
   onHung: (o: Ornament) => void;
+  /** After the owner has unwrapped, new ornaments open right away. */
+  opensNow?: boolean;
 }) {
   const [inside, setInside] = useState<Inside>("message");
   const [message, setMessage] = useState("");
@@ -164,10 +167,11 @@ export default function AddOrnamentFlow({
   }
 
   // ── Copy per step ──
+  const opensChristmas = opensNow ? "It opens right away." : "It opens on Christmas.";
   const contentTitle: Record<Inside, [string, string]> = {
-    message: ["Write your wish", "It opens on Christmas."],
-    photo: ["Add a photo", "It opens on Christmas."],
-    voice: ["Record a voice note", "Up to 30 seconds. It opens on Christmas."],
+    message: ["Write your wish", opensChristmas],
+    photo: ["Add a photo", opensChristmas],
+    voice: ["Record a voice note", `Up to 30 seconds. ${opensChristmas}`],
   };
   const titles: Record<Step, [string, string?]> = {
     kind: ["Ornament or bell?"],
@@ -177,13 +181,13 @@ export default function AddOrnamentFlow({
       ? ["Place it on the tree", "Tap or drag it anywhere on the tree."]
       : ["Place it on the tree", "Tap or drag it anywhere on the tree. Then choose the size."],
     angle: ["Tilt it", "So the tree looks natural."],
-    inside: ["What's inside?", "It stays wrapped until Christmas."],
+    inside: ["What's inside?", opensNow ? `${ownerName} can open it right away.` : "It stays wrapped until Christmas."],
     content: contentTitle[inside],
     song: ["Choose a song", "Paste a Spotify or YouTube link."],
-    name: ["Sign it", `${ownerName} sees only your name until Christmas.`],
+    name: ["Sign it", opensNow ? "Your name goes on the ornament." : `${ownerName} sees only your name until Christmas.`],
     done: isBell
       ? ["Hung!", `Your bell is on ${possessive(ownerName)} tree. Anyone can play it.`]
-      : ["Hung!", `Your wish is on ${possessive(ownerName)} tree. It opens on Christmas.`],
+      : ["Hung!", `Your wish is on ${possessive(ownerName)} tree. ${opensChristmas}`],
   };
   const [title, sub] = titles[step];
 
@@ -357,7 +361,7 @@ export default function AddOrnamentFlow({
           </div>
         )}
         {step === "content" && inside === "photo" && <PhotoPicker value={photo} onChange={setPhoto} />}
-        {step === "content" && inside === "voice" && <VoiceRecorder value={voice} onChange={setVoice} />}
+        {step === "content" && inside === "voice" && <VoiceRecorder value={voice} onChange={setVoice} onUseMessage={() => setInside("message")} />}
 
         {step === "song" && (
           <div>

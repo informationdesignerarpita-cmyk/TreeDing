@@ -7,8 +7,17 @@ import type { Media } from "./AddOrnamentFlow";
 
 const clock = (s: number) => `0:${String(Math.min(s, 59)).padStart(2, "0")}`;
 
-export default function VoiceRecorder({ value, onChange }: { value: Media | null; onChange: (m: Media | null) => void }) {
+export default function VoiceRecorder({
+  value,
+  onChange,
+  onUseMessage,
+}: {
+  value: Media | null;
+  onChange: (m: Media | null) => void;
+  onUseMessage: () => void;
+}) {
   const [recording, setRecording] = useState(false);
+  const [blocked, setBlocked] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -40,9 +49,10 @@ export default function VoiceRecorder({ value, onChange }: { value: Media | null
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      setError("Allow the microphone to record a voice note.");
+      setBlocked(true);
       return;
     }
+    setBlocked(false);
     const recorder = new MediaRecorder(stream, { mimeType: format.mimeType, audioBitsPerSecond: 64000 });
     const chunks: Blob[] = [];
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
@@ -106,6 +116,17 @@ export default function VoiceRecorder({ value, onChange }: { value: Media | null
         <p role="alert" className="mt-2 text-[15px] text-danger">
           {error}
         </p>
+      )}
+      {blocked && (
+        <div role="alert" className="mt-3 rounded-2xl border border-line bg-bg px-4 py-3">
+          <p className="text-[15px] font-semibold text-ink">Your microphone is blocked</p>
+          <p className="mt-1 text-[15px] text-ink-2">
+            Tap the icon next to the web address, allow the microphone, then try again.
+          </p>
+          <button type="button" onClick={onUseMessage} className="mt-1 flex h-11 items-center text-[15px] font-semibold text-link">
+            Write a message instead
+          </button>
+        </div>
       )}
     </div>
   );
