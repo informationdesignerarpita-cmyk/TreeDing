@@ -54,6 +54,7 @@ export default function AddOrnamentFlow({
   onClose,
   onHung,
   opensNow = false,
+  onAnother,
 }: {
   code: string;
   ownerName: string;
@@ -65,6 +66,8 @@ export default function AddOrnamentFlow({
   onHung: (o: Ornament) => void;
   /** After the owner has unwrapped, new ornaments open right away. */
   opensNow?: boolean;
+  /** Start another wish (a person can hang as many as they like). */
+  onAnother: () => void;
 }) {
   const [message, setMessage] = useState("");
   const [photo, setPhoto] = useState<Media | null>(null);
@@ -422,7 +425,16 @@ export default function AddOrnamentFlow({
             {saving ? "Hanging…" : "Hang it"}
           </PrimaryButton>
         ) : step === "done" ? (
-          <PrimaryButton onClick={onClose}>Done</PrimaryButton>
+          <>
+            <PrimaryButton onClick={onAnother}>Hang another wish</PrimaryButton>
+            <button
+              type="button"
+              onClick={onClose}
+              className="mt-2 flex h-12 w-full items-center justify-center text-[15px] font-semibold text-link"
+            >
+              Done
+            </button>
+          </>
         ) : (
           <PrimaryButton onClick={next} disabled={!canGoNext}>
             {step === "place" ? "Place it here" : "Next"}

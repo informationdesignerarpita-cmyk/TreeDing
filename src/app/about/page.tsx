@@ -8,32 +8,29 @@ export const metadata: Metadata = {
   description: "A Christmas tree your people decorate with wishes. They open on Christmas.",
 };
 
-const REASONS = [
+const REASONS: { title: string; body: string; source?: { label: string; href: string } }[] = [
   {
     title: "Your words land harder than you think.",
-    body: "People who wrote a short thank-you guessed it would mean little. The people who got it were far happier than the writers expected, and far less awkward about it than they feared.",
+    body: "Researchers asked people to write a short thank-you note. The writers guessed it would mean little. The people who got it were far happier than the writers expected, and far less awkward about it than they feared.",
+    source: { label: "Kumar & Epley, 2018", href: "https://pubmed.ncbi.nlm.nih.gov/29949445/" },
   },
   {
     title: "A voice says more than text.",
-    body: "In studies, hearing someone made people feel closer than reading the same words, and it wasn't any more awkward. So a 30-second voice note counts.",
+    body: "The same researchers found that hearing someone made people feel closer than reading the same words, and it wasn't any more awkward. So a 30-second voice note counts.",
+    source: {
+      label: "Kumar & Epley, It's surprisingly nice to hear you",
+      href: "https://www.bps.org.uk/research-digest/phone-calls-help-create-closer-bonds-texting",
+    },
   },
   {
     title: "The waiting is part of the gift.",
-    body: "Researchers found people get a lift in the weeks before a holiday, just from looking forward to it. Every ornament stays shut until Christmas, so the looking forward lasts.",
+    body: "A study of 1,530 people found they got a lift in the weeks before a holiday, just from looking forward to it. Every ornament stays shut until Christmas, so the looking forward lasts.",
+    source: { label: "Nawijn et al., 2010", href: "https://pmc.ncbi.nlm.nih.gov/articles/PMC2837207/" },
   },
   {
     title: "A little mystery.",
     body: "Until Christmas, visitors see the ornaments but not who hung them. Each one is a small surprise waiting on the branches.",
   },
-];
-
-const SOURCES = [
-  { label: "Kumar & Epley, 2018 · Undervaluing gratitude", href: "https://pubmed.ncbi.nlm.nih.gov/29949445/" },
-  {
-    label: "Kumar & Epley · It's surprisingly nice to hear you",
-    href: "https://www.bps.org.uk/research-digest/phone-calls-help-create-closer-bonds-texting",
-  },
-  { label: "Nawijn et al., 2010 · Vacationers happier, but most not happier after a holiday", href: "https://pmc.ncbi.nlm.nih.gov/articles/PMC2837207/" },
 ];
 
 export default function About() {
@@ -60,6 +57,16 @@ export default function About() {
               <li key={r.title}>
                 <p className="text-[17px] font-semibold text-ink">{r.title}</p>
                 <p className="mt-1 text-[16px] leading-[1.5] text-ink-2">{r.body}</p>
+                {r.source && (
+                  <a
+                    href={r.source.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-1 inline-flex min-h-11 items-center text-[15px] text-link underline underline-offset-2"
+                  >
+                    Read the study: {r.source.label}
+                  </a>
+                )}
               </li>
             ))}
           </ul>
@@ -79,16 +86,6 @@ export default function About() {
             Get your own tree
           </Link>
 
-          <p className="mt-7 text-[13px] text-ink-2">Based on</p>
-          <ul className="mt-1 flex flex-col gap-1 text-[13px]">
-            {SOURCES.map((s) => (
-              <li key={s.href}>
-                <a href={s.href} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-2">
-                  {s.label}
-                </a>
-              </li>
-            ))}
-          </ul>
         </div>
       </div>
     </main>

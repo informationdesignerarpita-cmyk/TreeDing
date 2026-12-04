@@ -7,11 +7,18 @@ import { parseSong } from "@/lib/song";
 import { BELL_SRC, ornamentSrc, type ContentType, type Ornament } from "@/lib/tree";
 
 const CONTENT: Record<ContentType, { label: string; icon: React.ReactNode }> = {
-  message: { label: "Message", icon: <ChatText size={20} /> },
-  photo: { label: "Photo", icon: <ImageIcon size={20} /> },
-  voice: { label: "Voice note", icon: <Microphone size={20} /> },
-  song: { label: "Song", icon: <MusicNotes size={20} /> },
+  message: { label: "a message", icon: <ChatText size={20} /> },
+  photo: { label: "a photo", icon: <ImageIcon size={20} /> },
+  voice: { label: "a voice note", icon: <Microphone size={20} /> },
+  song: { label: "a song", icon: <MusicNotes size={20} /> },
 };
+
+/** "There's a message, a photo and a voice note inside." Plain text, not a button. */
+function insideCopy(contents: ContentType[]) {
+  const parts = contents.map((c) => CONTENT[c].label);
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+  return `There's ${list} inside.`;
+}
 
 type Opened = { sender_name: string; message: string | null; photoUrl: string | null; voiceUrl: string | null };
 type Load = { state: "loading" } | { state: "open"; data: Opened } | { state: "error" };
@@ -103,17 +110,14 @@ export default function OrnamentSheet({
               `${isBell ? "A song" : "A little something"} for ${ownerName}`
             )}
           </h2>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {contents.map((c) => (
-              <span
-                key={c}
-                className="inline-flex items-center gap-[6px] rounded-full border border-line bg-surface py-[5px] pr-3 pl-[10px] text-[15px] text-ink"
-              >
-                <span className="text-link">{CONTENT[c].icon}</span>
-                {CONTENT[c].label}
-              </span>
-            ))}
-          </div>
+          <p className="mt-2 flex items-center gap-2 text-[15px] text-ink-2">
+            <span className="flex gap-1 text-link" aria-hidden>
+              {contents.map((c) => (
+                <span key={c}>{CONTENT[c].icon}</span>
+              ))}
+            </span>
+            {insideCopy(contents)}
+          </p>
         </div>
       </div>
 

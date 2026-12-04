@@ -44,6 +44,19 @@ type Panel =
   | "delete"
   | { ornament: Ornament };
 
+/** Matches Tailwind's lg breakpoint (side panel instead of bottom sheet). */
+function useDesktop() {
+  const [desktop, setDesktop] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const update = () => setDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  return desktop;
+}
+
 function useSize<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -86,6 +99,8 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
   const [stageRef, stageSize] = useSize<HTMLDivElement>();
   const router = useRouter();
   const reducedMotion = useReducedMotion();
+  const desktop = useDesktop();
+  const [addKey, setAddKey] = useState(0); // a fresh flow for each new wish
 
   const owner = tree.is_owner;
   const name = tree.owner_first_name;
@@ -151,6 +166,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
     });
     setStep("kind");
     setMoved(false);
+    setAddKey((k) => k + 1);
     setPanel("add");
   }
 
@@ -203,7 +219,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
       style={{ backgroundImage: `url(${ROOM_SRC})` }}
     >
       {/* Room column */}
-      <div className="relative mx-auto flex min-h-0 w-full max-w-[520px] flex-1 flex-col px-4 pt-[max(12px,env(safe-area-inset-top))]">
+      <div className="relative mx-auto flex min-h-0 w-full max-w-[520px] flex-1 flex-col px-4 pt-[max(12px,env(safe-area-inset-top))] lg:w-auto lg:min-w-0 lg:max-w-none lg:px-8">
         {/* Top bar */}
         <header className="flex h-11 shrink-0 items-center justify-between gap-2">
           <Link href="/" className="font-serif text-[19px] text-ink-2">
@@ -234,9 +250,12 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
           </div>
         </header>
 
+        {/* Title + tree. On large screens the title sits top-left and the tree is
+            ~70% of the screen height, the same size whether a panel is open or not. */}
+        <div className="relative flex min-h-0 flex-1 flex-col lg:justify-center">
         {/* Title (hidden while adding on mobile to give the tree room) */}
         <div
-          className={`shrink-0 px-1 pt-[10px] ${adding ? "hidden lg:block" : ""}`}
+          className={`shrink-0 px-1 pt-[10px] lg:absolute lg:top-0 lg:left-0 lg:z-10 lg:pt-4 ${adding ? "hidden lg:block" : ""}`}
         >
           <h1 className="font-serif text-[34px] leading-tight text-ink">
             {possessive(name)} tree
@@ -269,7 +288,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
         {/* Tree: fills the remaining space, never cropped */}
         <div
           ref={stageRef}
-          className="relative min-h-0 flex-1"
+          className="relative min-h-0 flex-1 lg:h-[70dvh] lg:max-h-full lg:flex-none"
           style={{ touchAction: placing ? "none" : "auto" }}
           aria-label={`${possessive(name)} tree with ${count} ${count === 1 ? "ornament" : "ornaments"}`}
         >
@@ -289,10 +308,15 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
             onOrnamentTap={adding ? undefined : tapOrnament}
           />
         </div>
+        </div>
 
-        {/* Hint + main action */}
-        {panel === null && (
-          <div className="shrink-0 pb-[max(16px,env(safe-area-inset-bottom))]">
+        {/* Hint + main action. On large screens it keeps its space while a panel
+            is open, so the tree doesn't jump. */}
+        {(panel === null || desktop) && (
+          <div
+            aria-hidden={panel !== null}
+            className={`mx-auto w-full shrink-0 pb-[max(16px,env(safe-area-inset-bottom))] lg:max-w-[420px] ${panel !== null ? "invisible" : ""}`}
+          >
             <div className="flex h-12 items-start justify-center">
               {owner && isEmpty ? (
                 <Hint icon={<UsersThree size={20} className="text-link" />}>
@@ -355,6 +379,8 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
         >
           {panel === "add" && !owner && (
             <AddOrnamentFlow
+              key={addKey}
+              onAnother={startAdding}
               code={tree.code}
               ownerName={name}
               draft={draft}
@@ -457,7 +483,26 @@ function OwnerMenu({
   onDelete: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
   const router = useRouter();
+
+  // Close on Escape and on any press outside the menu (which also covers
+  // starting any other action, like opening the invite panel).
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    const onDown = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [open]);
 
   async function signOut() {
     await createClient().auth.signOut();
@@ -466,7 +511,7 @@ function OwnerMenu({
   }
 
   return (
-    <div className="relative">
+    <div ref={ref} className="relative">
       <button
         type="button"
         aria-label="Menu"
