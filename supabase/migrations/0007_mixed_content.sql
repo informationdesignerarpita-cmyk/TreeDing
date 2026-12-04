@@ -64,19 +64,19 @@ begin
     if char_length(v_msg) > 300 then
       raise exception 'bad_message' using errcode = '22023';
     end if;
-    v_contents := v_contents || 'message';
+    v_contents := array_append(v_contents, 'message');
   end if;
   if v_photo is not null then
     if not public.media_ok(p_code, v_photo, 'image/%') then
       raise exception 'bad_media' using errcode = '22023';
     end if;
-    v_contents := v_contents || 'photo';
+    v_contents := array_append(v_contents, 'photo');
   end if;
   if v_voice is not null then
     if v_voice = v_photo or not public.media_ok(p_code, v_voice, 'audio/%') then
       raise exception 'bad_media' using errcode = '22023';
     end if;
-    v_contents := v_contents || 'voice';
+    v_contents := array_append(v_contents, 'voice');
   end if;
   if cardinality(v_contents) = 0 then
     raise exception 'bad_message' using errcode = '22023';
