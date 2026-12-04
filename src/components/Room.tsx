@@ -81,6 +81,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
     rotation: 0,
   });
   const [toast, setToast] = useState<string | null>(null);
+  const [moved, setMoved] = useState(false); // has the visitor dragged their ornament yet?
   const [origin, setOrigin] = useState("");
   const [stageRef, stageSize] = useSize<HTMLDivElement>();
   const router = useRouter();
@@ -130,7 +131,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
 
   function tapOrnament(o: Ornament) {
     // The owner's first tap on Christmas is the unwrap moment.
-    setPanel(needsUnwrap && o.kind === "ornament" ? "reveal" : { ornament: o });
+    setPanel(needsUnwrap ? "reveal" : { ornament: o });
   }
 
   function startAdding() {
@@ -149,6 +150,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
       rotation: 0,
     });
     setStep("kind");
+    setMoved(false);
     setPanel("add");
   }
 
@@ -277,9 +279,13 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
             ornaments={tree.ornaments}
             draft={showDraft ? draft : null}
             placing={placing}
+            hintDrag={!moved}
             night={night}
             reducedMotion={reducedMotion}
-            onDraftMove={(x, y) => setDraft((d) => ({ ...d, x, y }))}
+            onDraftMove={(x, y) => {
+              setMoved(true);
+              setDraft((d) => ({ ...d, x, y }));
+            }}
             onOrnamentTap={adding ? undefined : tapOrnament}
           />
         </div>

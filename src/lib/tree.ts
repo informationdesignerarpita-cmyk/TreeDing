@@ -15,6 +15,7 @@ export type Ornament = {
   scale: number;
   rotation: number; // degrees, around the hanging loop
   content_type: ContentType;
+  contents?: ContentType[]; // everything inside (message, photo, voice)
   sender_name: string | null; // null for visitors until Christmas
   song_url?: string | null; // bells only
   created_at: string;

@@ -40,12 +40,17 @@ export default function PhotoPicker({ value, onChange }: { value: Media | null; 
         // eslint-disable-next-line @next/next/no-img-element
         <img src={value.url} alt="Your photo" className="max-h-52 w-full rounded-2xl border border-line object-contain" />
       ) : null}
+      {value && (
+        <button type="button" onClick={() => onChange(null)} className="mt-1 flex h-11 items-center text-[15px] font-semibold text-ink-2">
+          Remove photo
+        </button>
+      )}
       <label
         htmlFor="td-photo"
         className={`mt-3 flex h-14 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-line bg-surface text-[16px] font-semibold text-link ${busy ? "opacity-60" : ""}`}
       >
         <ImageIcon size={22} />
-        {busy ? "Getting it ready…" : value ? "Choose another photo" : "Choose a photo"}
+        {busy ? "Getting it ready…" : value ? "Choose another photo" : "Add a photo"}
       </label>
       {error && (
         <p role="alert" className="mt-2 text-[15px] text-danger">

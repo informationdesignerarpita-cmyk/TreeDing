@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useReducer, useRef } from "react";
-import { Circle, Group, Image as KImage, Layer, Line, Rect, Stage, Star } from "react-konva";
+import { Circle, Group, Image as KImage, Label, Layer, Line, Rect, Stage, Star, Tag, Text } from "react-konva";
 import Konva from "konva";
 import {
   BELL_BASE,
@@ -190,6 +190,41 @@ function NightLayer({ box, night, reducedMotion }: { box: Box; night: boolean; r
   );
 }
 
+const sansFont = () =>
+  getComputedStyle(document.documentElement).getPropertyValue("--font-dm-sans").trim() || "system-ui, sans-serif";
+
+// ── "Drag me" bubble above the ornament being placed ─────────────
+function DragHint({ y, reducedMotion }: { y: number; reducedMotion: boolean }) {
+  const ref = useRef<Konva.Label>(null);
+  useEffect(() => {
+    const node = ref.current;
+    const layer = node?.getLayer();
+    if (!node || !layer || reducedMotion) return;
+    const anim = new Konva.Animation((frame) => {
+      node.offsetY(Math.abs(Math.sin(((frame?.time ?? 0) / 1000) * 3)) * 6);
+    }, layer);
+    anim.start();
+    return () => {
+      anim.stop();
+    };
+  }, [reducedMotion]);
+  return (
+    <Label ref={ref} x={0} y={y} listening={false}>
+      <Tag
+        fill="#24352B"
+        cornerRadius={14}
+        pointerDirection="down"
+        pointerWidth={14}
+        pointerHeight={8}
+        shadowColor="#24352B"
+        shadowBlur={6}
+        shadowOpacity={0.25}
+      />
+      <Text text="Drag me anywhere" fontSize={15} fontStyle="600" fontFamily={sansFont()} fill="#FFFFFF" padding={10} />
+    </Label>
+  );
+}
+
 // ── Stage ───────────────────────────────────────────────────────
 export default function TreeStage({
   width,
@@ -197,6 +232,7 @@ export default function TreeStage({
   ornaments,
   draft,
   placing,
+  hintDrag = false,
   night,
   reducedMotion,
   onDraftMove,
@@ -207,6 +243,8 @@ export default function TreeStage({
   ornaments: Ornament[];
   draft: Draft | null;
   placing: boolean;
+  /** Show the "Drag me anywhere" bubble until the visitor moves the ornament. */
+  hintDrag?: boolean;
   night: boolean;
   reducedMotion: boolean;
   onDraftMove: (x: number, y: number) => void;
@@ -304,6 +342,11 @@ export default function TreeStage({
             )}
             <HitArea size={artSize(box.w, draft)} />
             <Art item={draft} treeW={box.w} night={night} />
+          </Group>
+        )}
+        {draft && placing && hintDrag && (
+          <Group {...toStage(draft.x, draft.y)} listening={false}>
+            <DragHint y={artSize(box.w, draft) / 2 - Math.max(MIN_TAP, artSize(box.w, draft)) / 2 - 10} reducedMotion={reducedMotion} />
           </Group>
         )}
       </Layer>

@@ -85,9 +85,14 @@ export default function VoiceRecorder({
   return (
     <div>
       {value && !recording && (
-        <audio controls src={value.url} className="w-full">
-          Your voice note
-        </audio>
+        <>
+          <audio controls src={value.url} className="mt-2 w-full">
+            Your voice note
+          </audio>
+          <button type="button" onClick={() => onChange(null)} className="mt-1 flex h-11 items-center text-[15px] font-semibold text-ink-2">
+            Remove voice note
+          </button>
+        </>
       )}
 
       {recording ? (
@@ -106,7 +111,7 @@ export default function VoiceRecorder({
           className="mt-3 flex h-14 w-full items-center justify-center gap-2 rounded-2xl border border-line bg-surface text-[16px] font-semibold text-link"
         >
           {value ? <ArrowCounterClockwise size={22} /> : <Microphone size={22} />}
-          {value ? "Record again" : "Start recording"}
+          {value ? "Record again" : "Record a voice note"}
         </button>
       )}
       <p aria-live="polite" className="sr-only">

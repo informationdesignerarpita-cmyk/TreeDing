@@ -18,17 +18,17 @@ import {
   SCALE_MAX,
   SCALE_MIN,
   SHAPES,
+  type ContentType,
   type Draft,
   type Ornament,
 } from "@/lib/tree";
 import PhotoPicker from "./PhotoPicker";
 import VoiceRecorder from "./VoiceRecorder";
 
-export type Step = "kind" | "shape" | "colour" | "place" | "angle" | "inside" | "content" | "song" | "name" | "done";
-type Inside = "message" | "photo" | "voice";
+export type Step = "kind" | "shape" | "colour" | "place" | "angle" | "content" | "song" | "name" | "done";
 export type Media = { blob: Blob; mimeType: string; ext: string; url: string };
 
-const ORNAMENT_FLOW: Step[] = ["kind", "shape", "colour", "place", "angle", "inside", "content", "name"];
+const ORNAMENT_FLOW: Step[] = ["kind", "shape", "colour", "place", "angle", "content", "name"];
 const BELL_FLOW: Step[] = ["kind", "song", "place", "name"];
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -66,7 +66,6 @@ export default function AddOrnamentFlow({
   /** After the owner has unwrapped, new ornaments open right away. */
   opensNow?: boolean;
 }) {
-  const [inside, setInside] = useState<Inside>("message");
   const [message, setMessage] = useState("");
   const [photo, setPhoto] = useState<Media | null>(null);
   const [voice, setVoice] = useState<Media | null>(null);
@@ -76,6 +75,7 @@ export default function AddOrnamentFlow({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const messageRef = useRef<HTMLTextAreaElement>(null);
 
   const isBell = draft.kind === "bell";
   const flow = isBell ? BELL_FLOW : ORNAMENT_FLOW;
@@ -113,19 +113,24 @@ export default function AddOrnamentFlow({
         p_sender_name: sender,
       });
     } else {
-      let mediaPath: string | null = null;
-      const media = inside === "photo" ? photo : inside === "voice" ? voice : null;
-      if (media) {
+      // Upload the photo and the voice note (if any) first; the server checks they exist.
+      const upload = async (media: Media | null) => {
+        if (!media) return null;
         const path = `${code}/${crypto.randomUUID()}.${media.ext}`;
         const up = await supabase.storage
           .from("ornament-media")
           .upload(path, media.blob, { contentType: baseType(media.mimeType), upsert: false });
-        if (up.error) {
-          setSaving(false);
-          setError("That file didn't upload. Please try again.");
-          return;
-        }
-        mediaPath = path;
+        if (up.error) throw up.error;
+        return path;
+      };
+      let photoPath: string | null = null;
+      let voicePath: string | null = null;
+      try {
+        [photoPath, voicePath] = await Promise.all([upload(photo), upload(voice)]);
+      } catch {
+        setSaving(false);
+        setError("That file didn't upload. Please try again.");
+        return;
       }
       result = await supabase.rpc("hang_ornament", {
         p_code: code,
@@ -136,9 +141,9 @@ export default function AddOrnamentFlow({
         p_y: draft.y,
         p_scale: draft.scale,
         p_rotation: draft.rotation,
-        p_content_type: inside,
-        p_message: inside === "message" ? message.trim() : null,
-        p_media_path: mediaPath,
+        p_message: message.trim() || null,
+        p_photo_path: photoPath,
+        p_voice_path: voicePath,
         p_sender_name: sender,
       });
     }
@@ -158,7 +163,8 @@ export default function AddOrnamentFlow({
       y: draft.y,
       scale: isBell ? 1 : draft.scale,
       rotation: isBell ? 0 : draft.rotation,
-      content_type: isBell ? "song" : inside,
+      content_type: isBell ? "song" : contents[0],
+      contents: isBell ? ["song"] : contents,
       sender_name: sender,
       song_url: isBell ? songUrl.trim() : null,
       created_at: new Date().toISOString(),
@@ -166,38 +172,35 @@ export default function AddOrnamentFlow({
     goTo("done");
   }
 
+  const contents: ContentType[] = [
+    ...(message.trim() ? (["message"] as const) : []),
+    ...(photo ? (["photo"] as const) : []),
+    ...(voice ? (["voice"] as const) : []),
+  ];
+
   // ── Copy per step ──
   const opensChristmas = opensNow ? "It opens right away." : "It opens on Christmas.";
-  const contentTitle: Record<Inside, [string, string]> = {
-    message: ["Write your wish", opensChristmas],
-    photo: ["Add a photo", opensChristmas],
-    voice: ["Record a voice note", `Up to 30 seconds. ${opensChristmas}`],
-  };
   const titles: Record<Step, [string, string?]> = {
     kind: ["Ornament or bell?"],
     shape: ["Pick a shape"],
     colour: ["Pick a colour"],
     place: isBell
-      ? ["Place it on the tree", "Tap or drag it anywhere on the tree."]
-      : ["Place it on the tree", "Tap or drag it anywhere on the tree. Then choose the size."],
+      ? ["Drag it onto the tree", "Move it anywhere you like."]
+      : ["Drag it onto the tree", "Move it anywhere you like, then choose the size."],
     angle: ["Tilt it", "So the tree looks natural."],
-    inside: ["What's inside?", opensNow ? `${ownerName} can open it right away.` : "It stays wrapped until Christmas."],
-    content: contentTitle[inside],
-    song: ["Choose a song", "Paste a Spotify or YouTube link."],
+
+    content: ["What's inside?", `Add a message, a photo, a voice note, or all three. ${opensChristmas}`],
+    song: ["Choose a song", `Paste a Spotify or YouTube link. ${opensNow ? "It plays right away." : "It plays on Christmas."}`],
     name: ["Sign it", opensNow ? "Your name goes on the ornament." : `${ownerName} sees only your name until Christmas.`],
     done: isBell
-      ? ["Hung!", `Your bell is on ${possessive(ownerName)} tree. Anyone can play it.`]
+      ? ["Hung!", `Your bell is on ${possessive(ownerName)} tree. ${opensNow ? "It plays right away." : "It plays on Christmas."}`]
       : ["Hung!", `Your wish is on ${possessive(ownerName)} tree. ${opensChristmas}`],
   };
   const [title, sub] = titles[step];
 
   const nameValid = name.trim().length >= 1 && name.trim().length <= NAME_MAX;
-  const contentValid =
-    inside === "message"
-      ? message.trim().length >= 1 && message.length <= MESSAGE_MAX
-      : inside === "photo"
-        ? !!photo
-        : !!voice;
+  // Any mix of a message, a photo and a voice note; at least one.
+  const contentValid = contents.length > 0 && message.length <= MESSAGE_MAX;
   const canGoNext = step === "content" ? contentValid : step === "song" ? !!song : true;
 
   return (
@@ -315,53 +318,43 @@ export default function AddOrnamentFlow({
           </label>
         )}
 
-        {step === "inside" && (
-          <div role="radiogroup" aria-label="What's inside" className="flex flex-col gap-2">
-            {(
-              [
-                ["message", "Message", <ChatText key="m" size={22} />],
-                ["photo", "Photo", <ImageIcon key="p" size={22} />],
-                ["voice", "Voice note", <Microphone key="v" size={22} />],
-              ] as const
-            ).map(([value, label, icon]) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={inside === value}
-                onClick={() => setInside(value)}
-                className={`flex h-14 items-center gap-3 rounded-2xl border bg-surface px-4 text-left text-[16px] text-ink transition-colors ${
-                  inside === value ? "border-2 border-link" : "border-line"
-                }`}
-              >
-                <span className="text-link">{icon}</span>
-                {label}
-              </button>
-            ))}
+        {step === "content" && (
+          <div className="flex flex-col gap-5">
+            <div>
+              <label htmlFor="td-message" className="flex items-center gap-2 text-[15px] font-medium text-ink">
+                <ChatText size={20} className="text-link" />
+                Message
+              </label>
+              <textarea
+                id="td-message"
+                ref={messageRef}
+                value={message}
+                maxLength={MESSAGE_MAX}
+                onChange={(e) => setMessage(e.target.value)}
+                rows={3}
+                placeholder={`Write something for ${ownerName}`}
+                className="mt-2 w-full resize-none rounded-2xl border border-line bg-surface p-4 text-[16px] leading-[1.45] text-ink placeholder:text-ink-2/70 focus:border-link focus:outline-none"
+              />
+              <p className="mt-1 text-right text-[15px] text-ink-2" aria-live="polite">
+                {message.length}/{MESSAGE_MAX}
+              </p>
+            </div>
+            <div>
+              <p className="flex items-center gap-2 text-[15px] font-medium text-ink">
+                <ImageIcon size={20} className="text-link" />
+                Photo <span className="font-normal text-ink-2">(optional)</span>
+              </p>
+              <PhotoPicker value={photo} onChange={setPhoto} />
+            </div>
+            <div>
+              <p className="flex items-center gap-2 text-[15px] font-medium text-ink">
+                <Microphone size={20} className="text-link" />
+                Voice note <span className="font-normal text-ink-2">(optional, up to 30 seconds)</span>
+              </p>
+              <VoiceRecorder value={voice} onChange={setVoice} onUseMessage={() => messageRef.current?.focus()} />
+            </div>
           </div>
         )}
-
-        {step === "content" && inside === "message" && (
-          <div>
-            <label htmlFor="td-message" className="sr-only">
-              Your message
-            </label>
-            <textarea
-              id="td-message"
-              value={message}
-              maxLength={MESSAGE_MAX}
-              onChange={(e) => setMessage(e.target.value)}
-              rows={4}
-              placeholder={`Write something for ${ownerName}`}
-              className="w-full resize-none rounded-2xl border border-line bg-surface p-4 text-[16px] leading-[1.45] text-ink placeholder:text-ink-2/70 focus:border-link focus:outline-none"
-            />
-            <p className="mt-1 text-right text-[15px] text-ink-2" aria-live="polite">
-              {message.length}/{MESSAGE_MAX}
-            </p>
-          </div>
-        )}
-        {step === "content" && inside === "photo" && <PhotoPicker value={photo} onChange={setPhoto} />}
-        {step === "content" && inside === "voice" && <VoiceRecorder value={voice} onChange={setVoice} onUseMessage={() => setInside("message")} />}
 
         {step === "song" && (
           <div>
@@ -432,7 +425,7 @@ export default function AddOrnamentFlow({
           <PrimaryButton onClick={onClose}>Done</PrimaryButton>
         ) : (
           <PrimaryButton onClick={next} disabled={!canGoNext}>
-            Next
+            {step === "place" ? "Place it here" : "Next"}
           </PrimaryButton>
         )}
       </div>
