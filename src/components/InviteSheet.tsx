@@ -85,7 +85,7 @@ export default function InviteSheet({ link, onClose }: { link: string; onClose: 
           href={`https://wa.me/?text=${encodeURIComponent(message)}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl border border-line bg-surface text-[15px] font-semibold text-primary"
+          className="flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl border border-line bg-surface text-[15px] font-semibold text-link"
         >
           <WhatsappLogo size={20} />
           WhatsApp
@@ -94,7 +94,7 @@ export default function InviteSheet({ link, onClose }: { link: string; onClose: 
           <button
             type="button"
             onClick={shareMore}
-            className="flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl border border-line bg-surface text-[15px] font-semibold text-primary"
+            className="flex h-12 flex-1 items-center justify-center gap-2 rounded-2xl border border-line bg-surface text-[15px] font-semibold text-link"
           >
             <DotsThreeOutline size={20} />
             More

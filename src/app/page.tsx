@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import SignInButton from "@/components/SignInButton";
@@ -21,8 +22,11 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
       style={{ backgroundImage: `url(${ROOM_SRC})` }}
     >
       <div className="mx-auto flex w-full max-w-[480px] flex-1 flex-col px-4 pt-[max(16px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]">
-        <header className="flex h-11 items-center">
+        <header className="flex h-11 items-center justify-between">
           <p className="font-serif text-[19px] text-ink-2">TreeDing</p>
+          <Link href="/about" className="flex h-11 items-center px-1 text-[15px] font-semibold text-link">
+            About
+          </Link>
         </header>
 
         <section className="flex flex-1 flex-col justify-center px-1">

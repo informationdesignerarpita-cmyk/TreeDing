@@ -2,11 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CaretLeft, X } from "@phosphor-icons/react";
+import { CaretLeft, ChatText, Image as ImageIcon, Microphone, X } from "@phosphor-icons/react";
 import { createClient } from "@/lib/supabase/client";
 import { readName, saveName, visitorId } from "@/lib/device";
+import { baseType } from "@/lib/media";
+import { parseSong, songHint } from "@/lib/song";
 import {
   ANGLE_MAX,
+  BELL_SRC,
   COLOURS,
   MESSAGE_MAX,
   NAME_MAX,
@@ -15,19 +18,28 @@ import {
   SCALE_MAX,
   SCALE_MIN,
   SHAPES,
+  type Draft,
   type Ornament,
 } from "@/lib/tree";
-import type { Draft } from "./TreeStage";
+import PhotoPicker from "./PhotoPicker";
+import VoiceRecorder from "./VoiceRecorder";
 
-export type Step = "shape" | "colour" | "place" | "angle" | "message" | "name" | "done";
-const FLOW: Step[] = ["shape", "colour", "place", "angle", "message", "name"];
+export type Step = "kind" | "shape" | "colour" | "place" | "angle" | "inside" | "content" | "song" | "name" | "done";
+type Inside = "message" | "photo" | "voice";
+export type Media = { blob: Blob; mimeType: string; ext: string; url: string };
+
+const ORNAMENT_FLOW: Step[] = ["kind", "shape", "colour", "place", "angle", "inside", "content", "name"];
+const BELL_FLOW: Step[] = ["kind", "song", "place", "name"];
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function errorCopy(message: string | undefined) {
+  if (message?.includes("spot_taken")) return "Someone just hung a wish there. Move yours a little.";
   if (message?.includes("slow_down")) return "One wish every 30 seconds. Try again in a moment.";
   if (message?.includes("bad_name")) return "Use 1 to 24 characters for your name.";
   if (message?.includes("bad_message")) return "Write a message of up to 300 characters.";
+  if (message?.includes("bad_song")) return "That link didn't work. Paste a Spotify or YouTube link.";
+  if (message?.includes("bad_media")) return "That file didn't upload. Please try again.";
   if (message?.includes("owner_cannot_hang")) return "This is your tree. Invite your people to hang wishes.";
   return "That didn't work. Please try again.";
 }
@@ -51,82 +63,138 @@ export default function AddOrnamentFlow({
   onClose: () => void;
   onHung: (o: Ornament) => void;
 }) {
+  const [inside, setInside] = useState<Inside>("message");
   const [message, setMessage] = useState("");
+  const [photo, setPhoto] = useState<Media | null>(null);
+  const [voice, setVoice] = useState<Media | null>(null);
+  const [songUrl, setSongUrl] = useState("");
   // The flow only mounts after a tap, so reading the device here is safe.
   const [name, setName] = useState(() => readName());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
+  const isBell = draft.kind === "bell";
+  const flow = isBell ? BELL_FLOW : ORNAMENT_FLOW;
+  const index = flow.indexOf(step);
+  const song = parseSong(songUrl);
+
   // Move focus to each new step's heading for screen readers / keyboards.
   useEffect(() => {
     headingRef.current?.focus();
   }, [step]);
 
-  const index = FLOW.indexOf(step);
   const goTo = (s: Step) => {
     setError(null);
     setStep(s);
   };
-  const back = () => (index > 0 ? goTo(FLOW[index - 1]) : onClose());
-  const next = () => goTo(FLOW[index + 1]);
+  const back = () => (index > 0 ? goTo(flow[index - 1]) : onClose());
+  const next = () => goTo(flow[index + 1]);
 
   async function hang() {
-    const trimmedName = name.trim();
-    const trimmedMessage = message.trim();
-    if (!trimmedName || !trimmedMessage) return;
+    const sender = name.trim();
+    if (!sender) return;
     setSaving(true);
     setError(null);
     const supabase = createClient();
-    const { data, error } = await supabase.rpc("hang_ornament", {
-      p_code: code,
-      p_visitor_id: visitorId(),
-      p_shape: draft.shape,
-      p_colour: draft.colour,
-      p_x: draft.x,
-      p_y: draft.y,
-      p_scale: draft.scale,
-      p_rotation: draft.rotation,
-      p_message: trimmedMessage,
-      p_sender_name: trimmedName,
-    });
+    const vid = visitorId();
+
+    let result: { data: unknown; error: { message: string } | null };
+    if (isBell) {
+      result = await supabase.rpc("hang_bell", {
+        p_code: code,
+        p_visitor_id: vid,
+        p_x: draft.x,
+        p_y: draft.y,
+        p_song_url: songUrl.trim(),
+        p_sender_name: sender,
+      });
+    } else {
+      let mediaPath: string | null = null;
+      const media = inside === "photo" ? photo : inside === "voice" ? voice : null;
+      if (media) {
+        const path = `${code}/${crypto.randomUUID()}.${media.ext}`;
+        const up = await supabase.storage
+          .from("ornament-media")
+          .upload(path, media.blob, { contentType: baseType(media.mimeType), upsert: false });
+        if (up.error) {
+          setSaving(false);
+          setError("That file didn't upload. Please try again.");
+          return;
+        }
+        mediaPath = path;
+      }
+      result = await supabase.rpc("hang_ornament", {
+        p_code: code,
+        p_visitor_id: vid,
+        p_shape: draft.shape,
+        p_colour: draft.colour,
+        p_x: draft.x,
+        p_y: draft.y,
+        p_scale: draft.scale,
+        p_rotation: draft.rotation,
+        p_content_type: inside,
+        p_message: inside === "message" ? message.trim() : null,
+        p_media_path: mediaPath,
+        p_sender_name: sender,
+      });
+    }
     setSaving(false);
-    if (error || !data) {
-      setError(errorCopy(error?.message));
+    if (result.error || !result.data) {
+      if (result.error?.message.includes("spot_taken")) setStep("place");
+      setError(errorCopy(result.error?.message));
       return;
     }
-    saveName(trimmedName);
+    saveName(sender);
     onHung({
-      id: (data as { id: string }).id,
-      kind: "ornament",
-      shape: draft.shape,
-      colour: draft.colour,
+      id: (result.data as { id: string }).id,
+      kind: draft.kind,
+      shape: isBell ? null : draft.shape,
+      colour: isBell ? null : draft.colour,
       x: draft.x,
       y: draft.y,
-      scale: draft.scale,
-      rotation: draft.rotation,
-      content_type: "message",
-      sender_name: trimmedName,
+      scale: isBell ? 1 : draft.scale,
+      rotation: isBell ? 0 : draft.rotation,
+      content_type: isBell ? "song" : inside,
+      sender_name: sender,
+      song_url: isBell ? songUrl.trim() : null,
       created_at: new Date().toISOString(),
     });
-    setMessage("");
     goTo("done");
   }
 
   // ── Copy per step ──
+  const contentTitle: Record<Inside, [string, string]> = {
+    message: ["Write your wish", "It opens on Christmas."],
+    photo: ["Add a photo", "It opens on Christmas."],
+    voice: ["Record a voice note", "Up to 30 seconds. It opens on Christmas."],
+  };
   const titles: Record<Step, [string, string?]> = {
+    kind: ["Ornament or bell?"],
     shape: ["Pick a shape"],
     colour: ["Pick a colour"],
-    place: ["Drag it onto the tree", "Then choose the size."],
+    place: isBell
+      ? ["Place it on the tree", "Tap or drag it anywhere on the tree."]
+      : ["Place it on the tree", "Tap or drag it anywhere on the tree. Then choose the size."],
     angle: ["Tilt it", "So the tree looks natural."],
-    message: ["Write your wish", `It opens on Christmas.`],
+    inside: ["What's inside?", "It stays wrapped until Christmas."],
+    content: contentTitle[inside],
+    song: ["Choose a song", "Paste a Spotify or YouTube link."],
     name: ["Sign it", `${ownerName} sees only your name until Christmas.`],
-    done: ["Hung!", `Your wish is on ${possessive(ownerName)} tree. It opens on Christmas.`],
+    done: isBell
+      ? ["Hung!", `Your bell is on ${possessive(ownerName)} tree. Anyone can play it.`]
+      : ["Hung!", `Your wish is on ${possessive(ownerName)} tree. It opens on Christmas.`],
   };
   const [title, sub] = titles[step];
 
   const nameValid = name.trim().length >= 1 && name.trim().length <= NAME_MAX;
-  const messageValid = message.trim().length >= 1 && message.length <= MESSAGE_MAX;
+  const contentValid =
+    inside === "message"
+      ? message.trim().length >= 1 && message.length <= MESSAGE_MAX
+      : inside === "photo"
+        ? !!photo
+        : !!voice;
+  const canGoNext = step === "content" ? contentValid : step === "song" ? !!song : true;
 
   return (
     <div className="flex h-full flex-col">
@@ -137,7 +205,7 @@ export default function AddOrnamentFlow({
             type="button"
             onClick={back}
             aria-label={index === 0 ? "Close" : "Back"}
-            className="-ml-2 flex size-11 items-center justify-center rounded-full text-primary"
+            className="-ml-2 flex size-11 items-center justify-center rounded-full text-link"
           >
             <CaretLeft size={22} />
           </button>
@@ -146,7 +214,7 @@ export default function AddOrnamentFlow({
         )}
         {step !== "done" && (
           <span className="text-[15px] text-ink-2">
-            {index + 1} of {FLOW.length}
+            {index + 1} of {flow.length}
           </span>
         )}
         <button
@@ -166,8 +234,27 @@ export default function AddOrnamentFlow({
 
       {/* Body */}
       <div className="mt-4 flex-1">
+        {step === "kind" && (
+          <div role="radiogroup" aria-label="Ornament or bell" className="grid grid-cols-2 gap-3">
+            <BigTile
+              label="Ornament"
+              note="A message, photo or voice note"
+              src={ornamentSrc("bauble", "red")}
+              selected={!isBell}
+              onSelect={() => setDraft({ ...draft, kind: "ornament" })}
+            />
+            <BigTile
+              label="Bell"
+              note="A song"
+              src={BELL_SRC}
+              selected={isBell}
+              onSelect={() => setDraft({ ...draft, kind: "bell", scale: 1, rotation: 0 })}
+            />
+          </div>
+        )}
+
         {step === "shape" && (
-          <div role="radiogroup" aria-label="Shape" className="grid grid-cols-3 gap-2 lg:grid-cols-3">
+          <div role="radiogroup" aria-label="Shape" className="grid grid-cols-3 gap-2">
             {SHAPES.map((s) => (
               <ArtTile
                 key={s}
@@ -194,7 +281,7 @@ export default function AddOrnamentFlow({
           </div>
         )}
 
-        {step === "place" && (
+        {step === "place" && !isBell && (
           <label className="block">
             <span className="text-[15px] font-medium text-ink">Size</span>
             <input
@@ -224,7 +311,33 @@ export default function AddOrnamentFlow({
           </label>
         )}
 
-        {step === "message" && (
+        {step === "inside" && (
+          <div role="radiogroup" aria-label="What's inside" className="flex flex-col gap-2">
+            {(
+              [
+                ["message", "Message", <ChatText key="m" size={22} />],
+                ["photo", "Photo", <ImageIcon key="p" size={22} />],
+                ["voice", "Voice note", <Microphone key="v" size={22} />],
+              ] as const
+            ).map(([value, label, icon]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={inside === value}
+                onClick={() => setInside(value)}
+                className={`flex h-14 items-center gap-3 rounded-2xl border bg-surface px-4 text-left text-[16px] text-ink transition-colors ${
+                  inside === value ? "border-2 border-link" : "border-line"
+                }`}
+              >
+                <span className="text-link">{icon}</span>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {step === "content" && inside === "message" && (
           <div>
             <label htmlFor="td-message" className="sr-only">
               Your message
@@ -236,11 +349,42 @@ export default function AddOrnamentFlow({
               onChange={(e) => setMessage(e.target.value)}
               rows={4}
               placeholder={`Write something for ${ownerName}`}
-              className="w-full resize-none rounded-2xl border border-line bg-surface p-4 text-[16px] leading-[1.45] text-ink placeholder:text-ink-2/70 focus:border-primary focus:outline-none"
+              className="w-full resize-none rounded-2xl border border-line bg-surface p-4 text-[16px] leading-[1.45] text-ink placeholder:text-ink-2/70 focus:border-link focus:outline-none"
             />
             <p className="mt-1 text-right text-[15px] text-ink-2" aria-live="polite">
               {message.length}/{MESSAGE_MAX}
             </p>
+          </div>
+        )}
+        {step === "content" && inside === "photo" && <PhotoPicker value={photo} onChange={setPhoto} />}
+        {step === "content" && inside === "voice" && <VoiceRecorder value={voice} onChange={setVoice} />}
+
+        {step === "song" && (
+          <div>
+            <label htmlFor="td-song" className="sr-only">
+              Song link
+            </label>
+            <input
+              id="td-song"
+              type="url"
+              inputMode="url"
+              value={songUrl}
+              onChange={(e) => setSongUrl(e.target.value)}
+              placeholder="https://open.spotify.com/track/…"
+              className="h-14 w-full rounded-2xl border border-line bg-surface px-4 text-[16px] text-ink placeholder:text-ink-2/70 focus:border-link focus:outline-none"
+            />
+            {songUrl.trim() && !song && <p className="mt-2 text-[15px] text-danger">{songHint(songUrl)}</p>}
+            {song && (
+              <iframe
+                key={song.embedUrl}
+                title="Song preview"
+                src={song.embedUrl}
+                className="mt-3 w-full rounded-2xl border-0"
+                style={{ height: song.platform === "spotify" ? 152 : undefined, aspectRatio: song.platform === "youtube" ? "16 / 9" : undefined }}
+                allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
+                loading="lazy"
+              />
+            )}
           </div>
         )}
 
@@ -256,13 +400,13 @@ export default function AddOrnamentFlow({
               autoComplete="nickname"
               onChange={(e) => setName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && nameValid && !saving && hang()}
-              className="mt-2 h-14 w-full rounded-2xl border border-line bg-surface px-4 text-[16px] text-ink focus:border-primary focus:outline-none"
+              className="mt-2 h-14 w-full rounded-2xl border border-line bg-surface px-4 text-[16px] text-ink focus:border-link focus:outline-none"
             />
           </div>
         )}
 
         {step === "done" && (
-          <Link href="/" className="inline-flex h-11 items-center text-[15px] font-semibold text-primary">
+          <Link href="/" className="inline-flex h-11 items-center text-[15px] font-semibold text-link">
             Get your own tree
           </Link>
         )}
@@ -283,7 +427,7 @@ export default function AddOrnamentFlow({
         ) : step === "done" ? (
           <PrimaryButton onClick={onClose}>Done</PrimaryButton>
         ) : (
-          <PrimaryButton onClick={next} disabled={step === "message" && !messageValid}>
+          <PrimaryButton onClick={next} disabled={!canGoNext}>
             Next
           </PrimaryButton>
         )}
@@ -292,15 +436,7 @@ export default function AddOrnamentFlow({
   );
 }
 
-function PrimaryButton({
-  children,
-  onClick,
-  disabled,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
+function PrimaryButton({ children, onClick, disabled }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) {
   return (
     <button
       type="button"
@@ -313,18 +449,7 @@ function PrimaryButton({
   );
 }
 
-function ArtTile({
-  label,
-  src,
-  selected,
-  onSelect,
-}: {
-  label: string;
-  src: string;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  const [broken, setBroken] = useState(false);
+function ArtTile({ label, src, selected, onSelect }: { label: string; src: string; selected: boolean; onSelect: () => void }) {
   return (
     <button
       type="button"
@@ -332,16 +457,43 @@ function ArtTile({
       aria-checked={selected}
       onClick={onSelect}
       className={`flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-2xl border bg-surface px-1 py-2 transition-colors ${
-        selected ? "border-2 border-primary" : "border-line"
+        selected ? "border-2 border-link" : "border-line"
       }`}
     >
-      {broken ? (
-        <span className="size-10" aria-hidden />
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={src} alt="" className="size-10 object-contain" onError={() => setBroken(true)} />
-      )}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="" className="size-10 object-contain" />
       <span className="text-[15px] text-ink">{label}</span>
+    </button>
+  );
+}
+
+function BigTile({
+  label,
+  note,
+  src,
+  selected,
+  onSelect,
+}: {
+  label: string;
+  note: string;
+  src: string;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onSelect}
+      className={`flex min-h-[150px] flex-col items-center justify-center gap-2 rounded-2xl border bg-surface p-3 text-center transition-colors ${
+        selected ? "border-2 border-link" : "border-line"
+      }`}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="" className="size-14 object-contain" />
+      <span className="text-[16px] font-semibold text-ink">{label}</span>
+      <span className="text-[15px] leading-snug text-ink-2">{note}</span>
     </button>
   );
 }
