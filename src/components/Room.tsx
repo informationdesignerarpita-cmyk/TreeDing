@@ -144,6 +144,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
     }
     setTree((t) => ({ ...t, revealed: true }));
     setPanel(null);
+    setCelebrate((c) => c + 1);
     setToast("Merry Christmas! Tap any ornament to open it.");
   }
 
@@ -197,8 +198,12 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
     };
   }, [owner, tree.code]);
 
+  const [dropId, setDropId] = useState<string | null>(null);
+  const [celebrate, setCelebrate] = useState(0);
+
   function onHung(o: Ornament) {
     setTree((t) => ({ ...t, ornaments: [...t.ornaments, o] }));
+    setDropId(o.id);
     setCanHang(false);
   }
 
@@ -326,7 +331,21 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
               setDraft((d) => ({ ...d, x, y }));
             }}
             onOrnamentTap={adding ? undefined : tapOrnament}
+            dropId={dropId}
+            celebrate={celebrate}
           />
+          {/* The tree is a canvas: give keyboards and screen readers the same ornaments as buttons. */}
+          {!adding && (
+            <ul className="sr-only">
+              {tree.ornaments.map((o, i) => (
+                <li key={o.id}>
+                  <button type="button" onClick={() => tapOrnament(o)}>
+                    {`${o.kind === "bell" ? "Bell" : "Ornament"} ${i + 1}${o.sender_name ? ` from ${o.sender_name}` : ""}`}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         </div>
 
@@ -406,7 +425,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
       {panel !== null && (
         <aside
           aria-label="Panel"
-          className="relative max-h-[60dvh] shrink-0 overflow-y-auto rounded-t-[24px] border-t border-line bg-surface px-5 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] text-ink shadow-[0_-6px_24px_rgba(51,36,20,0.12)] lg:max-h-none lg:w-[420px] lg:rounded-none lg:border-t-0 lg:border-l lg:px-8 lg:pt-6 lg:shadow-none"
+          className="td-sheet relative max-h-[60dvh] shrink-0 overflow-y-auto rounded-t-[24px] border-t border-line bg-surface px-5 pt-2 pb-[max(16px,env(safe-area-inset-bottom))] text-ink shadow-[0_-6px_24px_rgba(51,36,20,0.12)] lg:max-h-none lg:w-[420px] lg:rounded-none lg:border-t-0 lg:border-l lg:px-8 lg:pt-6 lg:shadow-none"
         >
           {panel === "add" && !owner && (
             <AddOrnamentFlow
@@ -480,7 +499,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
         className="pointer-events-none fixed inset-x-0 top-[max(64px,calc(env(safe-area-inset-top)+56px))] z-20 flex justify-center px-4"
       >
         {toast && (
-          <span className="max-w-full rounded-2xl bg-[#24352B] px-4 py-2 text-center text-[15px] text-white">
+          <span className="td-toast max-w-full rounded-2xl bg-[#24352B] px-4 py-2 text-center text-[15px] text-white">
             {toast}
           </span>
         )}

@@ -240,8 +240,8 @@ export default function AddOrnamentFlow({
       </h2>
       {sub && <p className="mt-1 text-[15px] text-ink-2">{sub}</p>}
 
-      {/* Body */}
-      <div className="mt-4 flex-1">
+      {/* Body (key: each step fades in) */}
+      <div key={step} className="td-step mt-4 flex-1">
         {step === "kind" && (
           <div role="radiogroup" aria-label="Ornament or bell" className="grid grid-cols-2 gap-3">
             <BigTile

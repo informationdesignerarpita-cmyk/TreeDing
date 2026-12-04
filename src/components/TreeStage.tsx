@@ -22,6 +22,13 @@ import {
 type Box = { x: number; y: number; w: number; h: number };
 
 const MIN_TAP = 44;
+
+/** A small stable number from an id, so each ornament sways a little differently. */
+function hash(id: string) {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+  return h % 1000;
+}
 const NIGHT_FADE = 0.6; // seconds
 const GLOW = "#FFD58A";
 
@@ -237,6 +244,8 @@ export default function TreeStage({
   reducedMotion,
   onDraftMove,
   onOrnamentTap,
+  dropId = null,
+  celebrate = 0,
 }: {
   width: number;
   height: number;
@@ -249,7 +258,75 @@ export default function TreeStage({
   reducedMotion: boolean;
   onDraftMove: (x: number, y: number) => void;
   onOrnamentTap?: (o: Ornament) => void;
+  /** Id of an ornament that was just hung: it drops onto its branch. */
+  dropId?: string | null;
+  /** Bumped when the owner unwraps: every ornament sparkles once. */
+  celebrate?: number;
 }) {
+  const motionRefs = useRef(new Map<string, Konva.Group>());
+
+  // Gentle sway: each ornament swings a degree or two around its loop, at its own pace.
+  useEffect(() => {
+    if (reducedMotion) {
+      motionRefs.current.forEach((g) => g.rotation(0));
+      return;
+    }
+    const first = motionRefs.current.values().next().value;
+    const layer = first?.getLayer();
+    if (!layer) return;
+    const anim = new Konva.Animation((frame) => {
+      const t = (frame?.time ?? 0) / 1000;
+      motionRefs.current.forEach((g, id) => {
+        const seed = hash(id);
+        g.rotation(Math.sin(t * (0.6 + (seed % 7) * 0.08) + seed) * (1.2 + (seed % 5) * 0.25));
+      });
+    }, layer);
+    anim.start();
+    return () => {
+      anim.stop();
+    };
+  }, [reducedMotion, ornaments.length, width, height]);
+
+  // Hanging drop: a new ornament falls onto its branch and settles.
+  useEffect(() => {
+    if (!dropId || reducedMotion) return;
+    const g = motionRefs.current.get(dropId);
+    if (!g) return;
+    g.y(-height * 0.35);
+    g.opacity(0);
+    const tween = new Konva.Tween({ node: g, y: 0, opacity: 1, duration: 0.9, easing: Konva.Easings.BounceEaseOut });
+    tween.play();
+    return () => tween.destroy();
+  }, [dropId, reducedMotion, height]);
+
+  // Unwrap: ornaments sparkle one after another, top to bottom.
+  useEffect(() => {
+    if (!celebrate || reducedMotion) return;
+    const order = [...ornaments].sort((a, b) => a.y - b.y);
+    const tweens: Konva.Tween[] = [];
+    const timers = order.map((o, i) =>
+      setTimeout(() => {
+        const g = motionRefs.current.get(o.id);
+        if (!g) return;
+        const up = new Konva.Tween({
+          node: g,
+          scaleX: 1.25,
+          scaleY: 1.25,
+          duration: 0.22,
+          easing: Konva.Easings.EaseOut,
+          onFinish: () => up.reverse(),
+        });
+        tweens.push(up);
+        up.play();
+      }, i * 70),
+    );
+    return () => {
+      timers.forEach(clearTimeout);
+      tweens.forEach((t) => t.destroy());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [celebrate, reducedMotion]);
+
   if (width <= 0 || height <= 0) return null;
 
   // Fit the tree inside the area, never cropped.
@@ -309,8 +386,16 @@ export default function TreeStage({
               onMouseEnter={(e) => onOrnamentTap && setCursor(e, "pointer")}
               onMouseLeave={(e) => setCursor(e, "default")}
             >
-              <HitArea size={artSize(box.w, item)} />
-              <Art item={item} treeW={box.w} night={night} />
+              {/* Inner group moves (sway, drop, sparkle) so the stored angle stays untouched */}
+              <Group
+                ref={(node) => {
+                  if (node) motionRefs.current.set(o.id, node);
+                  else motionRefs.current.delete(o.id);
+                }}
+              >
+                <HitArea size={artSize(box.w, item)} />
+                <Art item={item} treeW={box.w} night={night} />
+              </Group>
             </Group>
           );
         })}

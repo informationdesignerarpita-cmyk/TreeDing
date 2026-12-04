@@ -95,3 +95,37 @@ body {
   outline-offset: 2px;
   border-radius: 8px;
 }
+
+/* ── Motion (Phase 4) ─────────────────────────────────────────
+   Panels rise from the bottom on phones and slide in from the right on
+   larger screens. Buttons give a small press. All off with reduced motion. */
+@keyframes td-sheet-up {
+  from { transform: translateY(32px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes td-panel-in {
+  from { transform: translateX(40px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes td-fade-up {
+  from { transform: translateY(8px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .td-sheet { animation: td-sheet-up 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .td-toast { animation: td-fade-up 200ms ease-out; }
+  .td-step { animation: td-fade-up 220ms ease-out; }
+  button:not(:disabled):active,
+  a[class*="rounded-2xl"]:active { transform: scale(0.98); }
+  button, a[class*="rounded-2xl"] { transition: transform 120ms ease-out; }
+}
+@media (prefers-reduced-motion: no-preference) and (min-width: 1024px) {
+  .td-sheet { animation: td-panel-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+}
+
+/* Visible keyboard focus everywhere */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
