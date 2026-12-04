@@ -15,6 +15,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { createClient } from "@/lib/supabase/client";
+import { visitorId } from "@/lib/device";
 import { useReducedMotion } from "@/lib/lights";
 import {
   freeSpot,
@@ -28,6 +29,7 @@ import {
 import AddOrnamentFlow, { type Step } from "./AddOrnamentFlow";
 import HiddenSheet from "./HiddenSheet";
 import InviteSheet from "./InviteSheet";
+import MfaSheet from "./MfaSheet";
 import NameSheet from "./NameSheet";
 import OrnamentSheet from "./OrnamentSheet";
 
@@ -42,6 +44,7 @@ type Panel =
   | "name"
   | "reveal"
   | "delete"
+  | "mfa"
   | { ornament: Ornament };
 
 /** Matches Tailwind's lg breakpoint (side panel instead of bottom sheet). */
@@ -179,8 +182,24 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
       return { ...n, x: p.x, y: p.y };
     });
 
+  // One ornament per person per tree (checked by device and connection on the server).
+  const [canHang, setCanHang] = useState(true);
+  useEffect(() => {
+    if (owner) return;
+    let alive = true;
+    createClient()
+      .rpc("can_i_hang", { p_code: tree.code, p_visitor_id: visitorId() })
+      .then(({ data, error }) => {
+        if (alive && !error && data === false) setCanHang(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [owner, tree.code]);
+
   function onHung(o: Ornament) {
     setTree((t) => ({ ...t, ornaments: [...t.ornaments, o] }));
+    setCanHang(false);
   }
 
   async function hide(o: Ornament) {
@@ -238,6 +257,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
                 onHidden={() => setPanel("hidden")}
                 onName={() => setPanel("name")}
                 onDelete={() => setPanel("delete")}
+                onMfa={() => setPanel("mfa")}
               />
             ) : (
               <Link
@@ -318,7 +338,11 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
             className={`mx-auto w-full shrink-0 pb-[max(16px,env(safe-area-inset-bottom))] lg:max-w-[420px] ${panel !== null ? "invisible" : ""}`}
           >
             <div className="flex h-12 items-start justify-center">
-              {owner && isEmpty ? (
+              {!owner && !canHang ? (
+                <Hint icon={<Heart size={20} className="text-link" />}>
+                  You&apos;ve hung your wish for {name}
+                </Hint>
+              ) : owner && isEmpty ? (
                 <Hint icon={<UsersThree size={20} className="text-link" />}>
                   Friends don&apos;t need an account
                 </Hint>
@@ -353,6 +377,13 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
                 <Gift size={20} />
                 Unwrap your tree
               </button>
+            ) : !owner && !canHang ? (
+              <Link
+                href="/"
+                className="flex h-[58px] w-full items-center justify-center gap-[10px] rounded-2xl bg-primary text-[17px] font-semibold text-white shadow-[0_4px_14px_rgba(51,36,20,0.18)]"
+              >
+                Get your own tree
+              </Link>
             ) : (
               <button
                 type="button"
@@ -380,7 +411,6 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
           {panel === "add" && !owner && (
             <AddOrnamentFlow
               key={addKey}
-              onAnother={startAdding}
               code={tree.code}
               ownerName={name}
               draft={draft}
@@ -408,6 +438,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
               onClose={() => setPanel(null)}
             />
           )}
+          {panel === "mfa" && owner && <MfaSheet onClose={() => setPanel(null)} />}
           {panel === "delete" && owner && (
             <DeleteSheet onClose={() => setPanel(null)} />
           )}
@@ -477,10 +508,12 @@ function OwnerMenu({
   onHidden,
   onName,
   onDelete,
+  onMfa,
 }: {
   onHidden: () => void;
   onName: () => void;
   onDelete: () => void;
+  onMfa: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -542,6 +575,16 @@ function OwnerMenu({
             className="flex h-12 w-full items-center px-4 text-left text-[15px] text-ink"
           >
             Change your name
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false);
+              onMfa();
+            }}
+            className="flex h-12 w-full items-center px-4 text-left text-[15px] text-ink"
+          >
+            Two-step sign-in
           </button>
           <button
             type="button"

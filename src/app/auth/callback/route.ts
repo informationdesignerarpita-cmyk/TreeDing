@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { nanoid } from "nanoid";
 import { createClient } from "@/lib/supabase/server";
+import { needsMfa } from "@/lib/mfa";
 
 // Google sends the owner back here. We create their tree (once) and open it.
 export async function GET(request: NextRequest) {
@@ -31,5 +32,9 @@ export async function GET(request: NextRequest) {
   });
   if (treeError || !treeCode) return NextResponse.redirect(`${origin}/?error=tree`);
 
+  // Two-step sign-in on? Ask for the code before opening the tree.
+  if (await needsMfa(supabase)) {
+    return NextResponse.redirect(`${origin}/mfa?next=${encodeURIComponent(`/t/${treeCode}`)}`);
+  }
   return NextResponse.redirect(`${origin}/t/${treeCode}`);
 }

@@ -35,6 +35,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 function errorCopy(message: string | undefined) {
   if (message?.includes("spot_taken")) return "Someone just hung a wish there. Move yours a little.";
+  if (message?.includes("already_hung")) return "You've already hung a wish on this tree. It's one each, so everyone gets a spot.";
   if (message?.includes("slow_down")) return "One wish every 30 seconds. Try again in a moment.";
   if (message?.includes("bad_name")) return "Use 1 to 24 characters for your name.";
   if (message?.includes("bad_message")) return "Write a message of up to 300 characters.";
@@ -54,7 +55,6 @@ export default function AddOrnamentFlow({
   onClose,
   onHung,
   opensNow = false,
-  onAnother,
 }: {
   code: string;
   ownerName: string;
@@ -66,8 +66,6 @@ export default function AddOrnamentFlow({
   onHung: (o: Ornament) => void;
   /** After the owner has unwrapped, new ornaments open right away. */
   opensNow?: boolean;
-  /** Start another wish (a person can hang as many as they like). */
-  onAnother: () => void;
 }) {
   const [message, setMessage] = useState("");
   const [photo, setPhoto] = useState<Media | null>(null);
@@ -425,16 +423,7 @@ export default function AddOrnamentFlow({
             {saving ? "Hanging…" : "Hang it"}
           </PrimaryButton>
         ) : step === "done" ? (
-          <>
-            <PrimaryButton onClick={onAnother}>Hang another wish</PrimaryButton>
-            <button
-              type="button"
-              onClick={onClose}
-              className="mt-2 flex h-12 w-full items-center justify-center text-[15px] font-semibold text-link"
-            >
-              Done
-            </button>
-          </>
+          <PrimaryButton onClick={onClose}>Done</PrimaryButton>
         ) : (
           <PrimaryButton onClick={next} disabled={!canGoNext}>
             {step === "place" ? "Place it here" : "Next"}

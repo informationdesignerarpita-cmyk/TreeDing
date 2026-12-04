@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import SignInButton from "@/components/SignInButton";
 import { ROOM_SRC } from "@/lib/tree";
+import { needsMfa } from "@/lib/mfa";
 
 export default async function Landing({ searchParams }: PageProps<"/">) {
   const supabase = await createClient();
@@ -10,6 +11,7 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
 
   // A signed-in owner goes straight to their tree.
   if (claims?.claims) {
+    if (await needsMfa(supabase)) redirect("/mfa");
     const { data: tree } = await supabase.from("trees").select("code").maybeSingle();
     if (tree?.code) redirect(`/t/${tree.code}`);
   }
