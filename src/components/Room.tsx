@@ -8,6 +8,7 @@ import { Gift, HandTap, Heart, List, ShareNetwork, UsersThree } from "@phosphor-
 import { createClient } from "@/lib/supabase/client";
 import { possessive, ROOM_SRC, type Ornament, type TreeData } from "@/lib/tree";
 import AddOrnamentFlow, { type Step } from "./AddOrnamentFlow";
+import InviteSheet from "./InviteSheet";
 import type { Draft } from "./TreeStage";
 
 // Konva needs the browser, so the tree renders on the client only.
@@ -39,7 +40,8 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
   const [adding, setAdding] = useState(false);
   const [step, setStep] = useState<Step>("shape");
   const [draft, setDraft] = useState<Draft>(NEW_DRAFT);
-  const [toast, setToast] = useState<string | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const [origin, setOrigin] = useState("");
   const [stageRef, stageSize] = useSize<HTMLDivElement>();
 
   const owner = tree.is_owner;
@@ -47,11 +49,10 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
   const count = tree.ornaments.length;
   const isEmpty = count === 0;
 
-  useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2500);
-    return () => clearTimeout(t);
-  }, [toast]);
+  // The link needs the site address, which is only known in the browser.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => setOrigin(window.location.origin), []);
+  const shareLink = `${origin}/t/${tree.code}`;
 
   function startAdding() {
     setDraft(NEW_DRAFT);
@@ -65,25 +66,6 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
 
   function onHung(o: Ornament) {
     setTree((t) => ({ ...t, ornaments: [...t.ornaments, o] }));
-  }
-
-  async function invite() {
-    const link = `${window.location.origin}/t/${tree.code}`;
-    const text = `Come hang on my tree 🎄 ${link}`;
-    try {
-      if (navigator.share) {
-        await navigator.share({ text });
-        return;
-      }
-    } catch {
-      // Share cancelled or unavailable: fall back to copying.
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-      setToast("Link copied");
-    } catch {
-      setToast(link);
-    }
   }
 
   // While adding, the draft is drawn on the tree; once hung it joins the list.
@@ -147,7 +129,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
         </div>
 
         {/* Hint + main action */}
-        {!adding && (
+        {!adding && !inviting && (
           <div className="shrink-0 pb-[max(16px,env(safe-area-inset-bottom))]">
             <div className="flex h-12 items-start justify-center">
               {owner && isEmpty ? (
@@ -162,7 +144,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
             </div>
             <button
               type="button"
-              onClick={owner ? invite : startAdding}
+              onClick={owner ? () => setInviting(true) : startAdding}
               className="flex h-[58px] w-full items-center justify-center gap-[10px] rounded-2xl bg-primary text-[17px] font-semibold text-white shadow-[0_4px_14px_rgba(51,36,20,0.18)]"
             >
               {owner ? <ShareNetwork size={20} /> : <Heart size={20} />}
@@ -191,11 +173,14 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
         </aside>
       )}
 
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-28 flex justify-center px-4">
-        {toast && (
-          <span className="max-w-full truncate rounded-full bg-ink px-4 py-2 text-[15px] text-white">{toast}</span>
-        )}
-      </div>
+      {inviting && owner && (
+        <aside
+          aria-label="Invite your people"
+          className="shrink-0 overflow-y-auto rounded-t-[24px] border-t border-line bg-surface px-5 pt-2 pb-[max(20px,env(safe-area-inset-bottom))] shadow-[0_-6px_24px_rgba(51,36,20,0.12)] lg:w-[420px] lg:rounded-none lg:border-t-0 lg:border-l lg:px-8 lg:pt-6 lg:shadow-none"
+        >
+          <InviteSheet link={shareLink} onClose={() => setInviting(false)} />
+        </aside>
+      )}
     </main>
   );
 }
