@@ -1,14 +1,4 @@
-/** Small credit line at the bottom of the landing and About pages. */
+/** Plain small credit line. Only on plain backgrounds, never on the wood floor. */
 export default function MadeBy({ className = "" }: { className?: string }) {
-  return (
-    <footer className={`flex justify-center ${className}`}>
-      <p className="inline-flex items-center gap-[6px] rounded-full bg-surface/90 px-4 py-2 text-[15px] text-ink-2">
-        Made with lots of
-        <span role="img" aria-label="love">
-          ❤️
-        </span>
-        by Arpita Singh
-      </p>
-    </footer>
-  );
+  return <footer className={`text-center text-[13px] text-ink-2 ${className}`}>made by Arpita Singh</footer>;
 }

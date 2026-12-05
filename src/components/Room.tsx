@@ -80,7 +80,7 @@ const wishesCopy = (n: number) =>
   `${n} ${n === 1 ? "wish" : "wishes"} hung so far`;
 const daysCopy = (n: number) => `${n} ${n === 1 ? "day" : "days"} to Christmas`;
 
-export default function Room({ initialTree }: { initialTree: TreeData }) {
+export default function Room({ initialTree, demo = false }: { initialTree: TreeData; demo?: boolean }) {
   const [tree, setTree] = useState(initialTree);
   // A new owner first picks the name their tree goes by.
   const [panel, setPanel] = useState<Panel>(
@@ -186,7 +186,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
   // One ornament per person per tree (checked by device and connection on the server).
   const [canHang, setCanHang] = useState(true);
   useEffect(() => {
-    if (owner) return;
+    if (owner || demo) return;
     let alive = true;
     createClient()
       .rpc("can_i_hang", { p_code: tree.code, p_visitor_id: visitorId() })
@@ -196,7 +196,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
     return () => {
       alive = false;
     };
-  }, [owner, tree.code]);
+  }, [owner, demo, tree.code]);
 
   const [dropId, setDropId] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState(0);
@@ -204,7 +204,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
   function onHung(o: Ornament) {
     setTree((t) => ({ ...t, ornaments: [...t.ornaments, o] }));
     setDropId(o.id);
-    setCanHang(false);
+    if (!demo) setCanHang(false);
   }
 
   async function hide(o: Ornament) {
@@ -357,7 +357,11 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
             className={`mx-auto w-full shrink-0 pb-[max(16px,env(safe-area-inset-bottom))] lg:max-w-[420px] ${panel !== null ? "invisible" : ""}`}
           >
             <div className="flex h-12 items-start justify-center">
-              {!owner && !canHang ? (
+              {demo ? (
+                <Hint icon={<Info size={20} className="text-link" />}>
+                  Example tree. Nothing you add is saved.
+                </Hint>
+              ) : !owner && !canHang ? (
                 <Hint icon={<Heart size={20} className="text-link" />}>
                   You&apos;ve hung your wish for {name}
                 </Hint>
@@ -439,6 +443,7 @@ export default function Room({ initialTree }: { initialTree: TreeData }) {
               onClose={() => setPanel(null)}
               onHung={onHung}
               opensNow={revealed}
+              demo={demo}
             />
           )}
           {panel === "invite" && owner && (

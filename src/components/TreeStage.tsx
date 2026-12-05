@@ -122,7 +122,7 @@ function HitArea({ size }: { size: number }) {
 }
 
 // ── Night: dim the tree, show fairy lights, glow the star ────────
-function NightLayer({ box, night, reducedMotion }: { box: Box; night: boolean; reducedMotion: boolean }) {
+function NightLayer({ box, night, reducedMotion, dim }: { box: Box; night: boolean; reducedMotion: boolean; dim: number }) {
   const groupRef = useRef<Konva.Group>(null);
   const lightRefs = useRef<(Konva.Circle | null)[]>([]);
 
@@ -163,7 +163,7 @@ function NightLayer({ box, night, reducedMotion }: { box: Box; night: boolean; r
   return (
     <Group ref={groupRef} opacity={0} listening={false}>
       {/* Dim only the tree's own pixels */}
-      <Rect x={box.x} y={box.y} width={box.w} height={box.h} fill="#0F1A14" opacity={0.55} globalCompositeOperation="source-atop" />
+      <Rect x={box.x} y={box.y} width={box.w} height={box.h} fill="#0F1A14" opacity={dim} globalCompositeOperation="source-atop" />
       {/* Star glows most */}
       <Circle
         x={box.x + STAR.x * box.w}
@@ -246,6 +246,7 @@ export default function TreeStage({
   onOrnamentTap,
   dropId = null,
   celebrate = 0,
+  nightDim = 0.55,
 }: {
   width: number;
   height: number;
@@ -262,6 +263,8 @@ export default function TreeStage({
   dropId?: string | null;
   /** Bumped when the owner unwraps: every ornament sparkles once. */
   celebrate?: number;
+  /** How much the tree darkens with the lights off (the landing page uses a light touch). */
+  nightDim?: number;
 }) {
   const motionRefs = useRef(new Map<string, Konva.Group>());
 
@@ -367,7 +370,7 @@ export default function TreeStage({
     <Stage width={width} height={height} onClick={handleStageTap} onTap={handleStageTap}>
       <Layer>
         <TreeArt box={box} />
-        <NightLayer box={box} night={night} reducedMotion={reducedMotion} />
+        <NightLayer box={box} night={night} reducedMotion={reducedMotion} dim={nightDim} />
       </Layer>
       <Layer>
         {ornaments.map((o) => {

@@ -87,8 +87,8 @@ export default function About() {
             Get your own tree
           </Link>
 
+          <MadeBy className="mt-6" />
         </div>
-        <MadeBy className="mt-4" />
       </div>
     </main>
   );

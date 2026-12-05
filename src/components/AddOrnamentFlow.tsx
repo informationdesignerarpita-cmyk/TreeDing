@@ -55,6 +55,7 @@ export default function AddOrnamentFlow({
   onClose,
   onHung,
   opensNow = false,
+  demo = false,
 }: {
   code: string;
   ownerName: string;
@@ -66,6 +67,8 @@ export default function AddOrnamentFlow({
   onHung: (o: Ornament) => void;
   /** After the owner has unwrapped, new ornaments open right away. */
   opensNow?: boolean;
+  /** Example tree: nothing is uploaded or saved; the ornament lives in this browser only. */
+  demo?: boolean;
 }) {
   const [message, setMessage] = useState("");
   const [photo, setPhoto] = useState<Media | null>(null);
@@ -100,6 +103,28 @@ export default function AddOrnamentFlow({
     if (!sender) return;
     setSaving(true);
     setError(null);
+
+    if (demo) {
+      setSaving(false);
+      onHung({
+        id: `demo-${crypto.randomUUID()}`,
+        kind: draft.kind,
+        shape: isBell ? null : draft.shape,
+        colour: isBell ? null : draft.colour,
+        x: draft.x,
+        y: draft.y,
+        scale: isBell ? 1 : draft.scale,
+        rotation: isBell ? 0 : draft.rotation,
+        content_type: isBell ? "song" : contents[0],
+        contents: isBell ? ["song"] : contents,
+        sender_name: sender,
+        song_url: null,
+        created_at: new Date().toISOString(),
+      });
+      goTo("done");
+      return;
+    }
+
     const supabase = createClient();
     const vid = visitorId();
 
@@ -193,7 +218,9 @@ export default function AddOrnamentFlow({
     content: ["What's inside?", `Add a message, a photo, a voice note, or all three. ${opensChristmas}`],
     song: ["Choose a song", `Paste a Spotify or YouTube link. ${opensNow ? "It plays right away." : "It plays on Christmas."}`],
     name: ["Sign it", opensNow ? "Your name goes on the ornament." : `${ownerName} sees only your name until Christmas.`],
-    done: isBell
+    done: demo
+      ? ["Hung!", "That's how it works. This was just practice, so nothing was saved. Get your own tree to collect real wishes."]
+      : isBell
       ? ["Hung!", `Your bell is on ${possessive(ownerName)} tree. ${opensNow ? "It plays right away." : "It plays on Christmas."}`]
       : ["Hung!", `Your wish is on ${possessive(ownerName)} tree. ${opensChristmas}`],
   };
