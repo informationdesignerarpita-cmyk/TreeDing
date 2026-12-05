@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import SignInButton from "@/components/SignInButton";
+import MadeBy from "@/components/MadeBy";
 import { ROOM_SRC } from "@/lib/tree";
 import { needsMfa } from "@/lib/mfa";
 
@@ -47,6 +48,7 @@ export default async function Landing({ searchParams }: PageProps<"/">) {
           <SignInButton />
           <p className="text-center text-[15px] text-ink-2">Sign in with Google. Friends don&apos;t need an account.</p>
         </div>
+        <MadeBy className="mt-4" />
       </div>
     </main>
   );

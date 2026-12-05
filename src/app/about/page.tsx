@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CaretLeft } from "@phosphor-icons/react/dist/ssr";
 import { ROOM_SRC } from "@/lib/tree";
+import MadeBy from "@/components/MadeBy";
 
 export const metadata: Metadata = {
   title: "About · TreeDing",
@@ -87,6 +88,7 @@ export default function About() {
           </Link>
 
         </div>
+        <MadeBy className="mt-4" />
       </div>
     </main>
   );
